@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import os
 import tempfile
+import uuid
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import make_url
+from alembic import command
+from alembic.config import Config
 
 from commitverse_hub.config import Settings
 from commitverse_hub.db.base import Base
@@ -14,7 +18,7 @@ from commitverse_hub.main import create_app
 
 
 def main() -> None:
-    """Run the test API against a temporary SQLite database on loopback."""
+    """Run the test API against a temporary database on loopback."""
     origin = os.environ.get("HUB_BROWSER_TEST_ORIGIN")
     if not origin:
         raise RuntimeError("HUB_BROWSER_TEST_ORIGIN must be set for browser tests.")
@@ -31,19 +35,34 @@ def main() -> None:
     with tempfile.TemporaryDirectory(
         prefix="commitverse-hub-browser-", **temporary_directory_kwargs
     ) as directory:
-        database_path = Path(directory) / "hub-browser.sqlite"
-        engine = create_engine(
-            f"sqlite:///{database_path}",
-            connect_args={"check_same_thread": False},
-        )
+        postgres = os.environ.get("HUB_BROWSER_TEST_POSTGRES")
+        if postgres:
+            url = make_url(postgres)
+            if url.drivername != "postgresql+psycopg" or url.host != "localhost" or not str(
+                url.query.get("host", "")
+            ).startswith("/private/tmp/cvpg."):
+                raise RuntimeError("Use a disposable local PostgreSQL test socket.")
+            schema = "browser_" + uuid.uuid4().hex
+            engine = create_engine(url, connect_args={"options": f"-c search_path={schema}"})
+            with engine.begin() as connection:
+                connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+                config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+                config.attributes["connection"] = connection
+                command.upgrade(config, "head")
+        else:
+            database_path = Path(directory) / "hub-browser.sqlite"
+            engine = create_engine(
+                f"sqlite:///{database_path}",
+                connect_args={"check_same_thread": False},
+            )
 
-        @event.listens_for(engine, "connect")
-        def enable_foreign_keys(dbapi_connection, _connection_record) -> None:
-            cursor = dbapi_connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.close()
+            @event.listens_for(engine, "connect")
+            def enable_foreign_keys(dbapi_connection, _connection_record) -> None:
+                cursor = dbapi_connection.cursor()
+                cursor.execute("PRAGMA foreign_keys=ON")
+                cursor.close()
 
-        Base.metadata.create_all(engine)
+            Base.metadata.create_all(engine)
         settings = Settings(
             environment="testing",
             database_url="postgresql+psycopg://browser-test@127.0.0.1/browser-test",
@@ -66,6 +85,9 @@ def main() -> None:
                 access_log=False,
             )
         finally:
+            if postgres:
+                with engine.begin() as connection:
+                    connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
             engine.dispose()
 
 

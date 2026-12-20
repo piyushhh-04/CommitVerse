@@ -6,7 +6,7 @@ import ast
 from pathlib import Path
 
 from commitverse_core.commits import read_commit
-from commitverse_core.objects.store import read_object
+from commitverse_core.objects.store import read_object_bounded
 from commitverse_core.refs import resolve_head
 from commitverse_core.repository import Repository
 from commitverse_core.trees import read_tree
@@ -56,8 +56,16 @@ def index_bare_repository(repository: Repository) -> dict[str, str]:
     commit = read_commit(repository.objects_dir, commit_id)
     result: dict[str, str] = {}
 
+    entries = total_bytes = 0
+
     def visit(tree_id: str, prefix: str) -> None:
+        nonlocal entries, total_bytes
+        if prefix.count("/") >= 64:
+            raise ValueError("Repository nesting limit exceeded.")
         for entry in read_tree(repository.objects_dir, tree_id):
+            entries += 1
+            if entries > 5000:
+                raise ValueError("Repository entry limit exceeded.")
             name = entry.name.decode("utf-8", errors="replace")
             path = f"{prefix}{name}"
             if entry.mode == "40000":
@@ -68,9 +76,15 @@ def index_bare_repository(repository: Repository) -> dict[str, str]:
             if any(part in _IGNORED_PARTS for part in Path(path).parts):
                 continue
             try:
-                object_type, payload = read_object(repository.objects_dir, entry.object_id)
+                object_type, payload, _ = read_object_bounded(
+                    repository.objects_dir, entry.object_id,
+                    max_compressed_size=2**21, max_decompressed_size=2**21,
+                )
             except (OSError, ValueError):
                 continue
+            total_bytes += len(payload)
+            if total_bytes > 8 * 1024**2:
+                raise ValueError("Repository index size limit exceeded.")
             if object_type != "blob":
                 continue
             try:

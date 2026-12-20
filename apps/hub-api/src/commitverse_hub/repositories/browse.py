@@ -427,9 +427,13 @@ def _snapshot_tree(
 ) -> dict[str, tuple[str, str, bytes]]:
     files: dict[str, tuple[str, str, bytes]] = {}
     total_bytes = 0
+    directories = 0
 
     def visit(current_tree_id: str, prefix: str) -> None:
-        nonlocal total_bytes
+        nonlocal total_bytes, directories
+        directories += 1
+        if directories > 1000 or prefix.count("/") >= 64:
+            raise BrowseLimitError("The tree exceeds the directory traversal limit.")
         for entry in _read_tree(repository, current_tree_id):
             name = _display_name(entry.name)
             path = f"{prefix}/{name}" if prefix else name
@@ -472,7 +476,8 @@ def _unified_patch(path: str, old_payload: bytes, new_payload: bytes) -> str:
     old_text = old_payload.decode("utf-8", errors="replace").splitlines(keepends=True)
     new_text = new_payload.decode("utf-8", errors="replace").splitlines(keepends=True)
     return "".join(
-        difflib.unified_diff(
+        line if line.endswith("\n") else line + "\n" + r"\ No newline at end of file" + "\n"
+        for line in difflib.unified_diff(
             old_text,
             new_text,
             fromfile=f"a/{path}",

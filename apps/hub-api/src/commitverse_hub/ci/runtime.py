@@ -65,8 +65,8 @@ class DockerRuntime:
         try:
             try:
                 self.client.images.get(image)
-            except docker.errors.ImageNotFound:
-                self.client.images.pull(image)
+            except docker.errors.ImageNotFound as exc:
+                raise ContainerRuntimeError("Workflow image must already be installed locally.") from exc
             container = self.client.containers.create(
                 image=image,
                 command=["/bin/sh", "-lc", command],
@@ -109,7 +109,7 @@ class DockerRuntime:
                 container.kill()
                 raise ContainerTimeoutError("Container execution timed out.")
             exit_code = int(container.attrs["State"]["ExitCode"])
-            logs = container.logs(stdout=True, stderr=True, timestamps=False).decode(
+            logs = container.logs(stdout=True, stderr=True, timestamps=False, tail=2000).decode(
                 "utf-8",
                 errors="replace",
             )

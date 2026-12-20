@@ -1,5 +1,7 @@
 # CommitVerse Hub Implementation Roadmap
 
+> Historical design and milestone notes. See the [current implementation and verification record](../engineering/STATUS.md) for shipped behavior and open risks.
+
 ## Status
 
 This roadmap sequences local Hub development without changing Core's completed

@@ -22,7 +22,7 @@ from commitverse_core.objects import read_object, write_object
 from commitverse_core.refs import (
     Head,
     ReferenceError,
-    create_branch,
+    create_branch, compare_and_swap_ref, list_tags, read_ref,
     delete_branch,
     current_branch,
     list_branches,
@@ -83,6 +83,8 @@ def _build_parser() -> argparse.ArgumentParser:
     commit_parser = commands.add_parser("commit", help="record the staged snapshot")
     commit_parser.add_argument("-m", "--message", required=True, help="commit message")
 
+    tag = commands.add_parser("tag", help="list lightweight tags or tag HEAD")
+    tag.add_argument("name", nargs="?")
     branch_parser = commands.add_parser("branch", help="list or create local branches")
     branch_parser.add_argument("--list", action="store_true", help="list local branches")
     branch_parser.add_argument("-d", "--delete", action="store_true", help="delete a merged branch")
@@ -168,6 +170,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{result.path_count} staged path(s) committed")
             return 0
 
+        if arguments.command == "tag":
+            repository = discover_repository()
+            if arguments.name is None:
+                for tag in list_tags(repository):
+                    print(tag.name)
+            else:
+                target = resolve_head(repository)
+                if target is None:
+                    raise ReferenceError("cannot tag before the first commit")
+                compare_and_swap_ref(repository, f"refs/tags/{arguments.name}", None, target)
+                print(f"Tagged {target} as {arguments.name}")
+            return 0
+
         if arguments.command == "branch":
             repository = discover_repository()
             if arguments.name is not None:
@@ -219,6 +234,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if object_id is None:
                     raise ReferenceError("HEAD is unborn and does not resolve to a commit")
                 head = read_head(repository)
+            elif revision.startswith("refs/tags/"):
+                object_id = read_ref(repository, revision)
+                read_commit(repository.objects_dir, object_id)
+                head = None
             elif re.fullmatch(r"[0-9a-f]{40}", revision):
                 read_commit(repository.objects_dir, revision)
                 object_id = revision
@@ -250,6 +269,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 object_id = resolve_head(repository)
                 if object_id is None:
                     raise ReferenceError("HEAD is unborn and does not resolve to a commit")
+            elif revision.startswith("refs/tags/"):
+                object_id = read_ref(repository, revision)
+                read_commit(repository.objects_dir, object_id)
+                head = None
             elif re.fullmatch(r"[0-9a-f]{40}", revision):
                 try:
                     read_commit(repository.objects_dir, revision)

@@ -17,8 +17,7 @@ from commitverse_core.refs import (
     resolve_head,
     set_head_detached,
     set_head_symbolic,
-    update_head,
-    write_ref,
+    compare_and_swap_ref,
 )
 from commitverse_core.repository import Repository
 from commitverse_core.status import StatusError, collect_snapshot
@@ -61,12 +60,22 @@ def _tree_files(repository: Repository, tree_id: str) -> dict[bytes, tuple[str, 
     files: dict[bytes, tuple[str, str]] = {}
     active: set[str] = set()
 
+    visited = 0
+
     def visit(object_id: str, prefix: bytes) -> None:
+        nonlocal visited
+        if len(active) >= 128:
+            raise CheckoutError("checkout tree nesting limit exceeded")
         if object_id in active:
             raise CheckoutError(f"cyclic tree structure at object {object_id}")
         active.add(object_id)
         try:
             for entry in read_tree(repository.objects_dir, object_id):
+                visited += 1
+                if visited > 100_000:
+                    raise CheckoutError("checkout tree entry limit exceeded")
+                if entry.name.rstrip(b" .").lower() in {b".git", b"git~1"} or b"\\" in entry.name:
+                    raise CheckoutError("unsafe checkout path")
                 path = prefix + entry.name
                 if entry.mode == "40000":
                     visit(entry.object_id, path + b"/")
@@ -130,6 +139,12 @@ def _write_target(root: Path, path: bytes, mode: str, payload: bytes) -> None:
     if metadata is not None and stat.S_ISLNK(metadata.st_mode):
         target.unlink()
     if mode == "120000":
+        link = Path(os.fsdecode(payload))
+        destination = (parent / link).resolve()
+        if link.is_absolute() or not destination.is_relative_to(root.resolve()) or any(
+            part.casefold() == ".git" for part in destination.relative_to(root.resolve()).parts
+        ):
+            raise CheckoutError("unsafe symbolic link destination")
         try:
             os.symlink(os.fsdecode(payload), target)
         except OSError as error:
@@ -250,6 +265,7 @@ def checkout_commit(
             old_ref = read_ref(repository, head.symbolic_ref)
         except ReferenceError:
             old_ref = None
+    advanced = False
     worktree_changed = False
     try:
         backups: list[_BackupEntry] = []
@@ -289,7 +305,8 @@ def checkout_commit(
             set_head_detached(repository, object_id)
         elif head.symbolic_ref is not None:
             if advance_symbolic:
-                update_head(repository, object_id)
+                compare_and_swap_ref(repository, head.symbolic_ref, old_ref, object_id)
+                advanced = True
             set_head_symbolic(repository, head.symbolic_ref)
         else:
             set_head_detached(repository, object_id)
@@ -305,11 +322,11 @@ def checkout_commit(
             if (
                 head is not None
                 and head.symbolic_ref is not None
-                and advance_symbolic
+                and advanced
                 and old_ref is not None
             ):
-                write_ref(repository, head.symbolic_ref, old_ref)
-        except OSError as rollback_error:
+                compare_and_swap_ref(repository, head.symbolic_ref, object_id, old_ref)
+        except (OSError, ReferenceError) as rollback_error:
             raise CheckoutError(f"checkout failed and rollback failed: {rollback_error}") from error
         raise CheckoutError(f"checkout failed: {error}") from error
     finally:

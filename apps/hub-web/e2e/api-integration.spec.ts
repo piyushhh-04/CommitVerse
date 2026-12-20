@@ -380,3 +380,128 @@ test("repository owners manage direct access and invite a user to browse a priva
     await inviteeContext.close();
   }
 });
+
+test("teams, publishing, discussion, review and release use real storage", async ({ page }) => {
+  test.setTimeout(120000);
+  page.setDefaultTimeout(9000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (r) => {
+    if (r.status() >= 400 && !r.url().endsWith("/me"))
+      errors.push(r.status() + " " + new URL(r.url()).pathname);
+  });
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && !msg.text().includes("401"))
+      errors.push(msg.text().slice(0, 120));
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const capture = async (name: string) => {
+    if (!process.env.CV_VISUAL) return;
+    await page.evaluate(() => document.fonts.ready);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      for (const width of [360, 390, 768, 1024, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+            ),
+        );
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        if (overflow > 0) errors.push(name + " " + width + " overflow " + overflow);
+        if ([360, 1440].includes(width))
+          await page.screenshot({
+            path: process.env.CV_VISUAL + "/" + name + "-" + colorScheme + "-" + width + ".png",
+            animations: "disabled",
+          });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+  const suffix = Date.now().toString();
+  await page.goto("/");
+  await capture("landing");
+  await page.goto("/register");
+  await page.getByLabel("Email address").fill("publisher" + suffix + "@example.test");
+  await page.getByLabel("Username").fill("pub" + suffix);
+  await page.getByRole("textbox", { name: "Password" }).fill("publishing fixture password");
+  await capture("register");
+  await button("Create your account").click();
+  await expect(page).toHaveURL(/\/app$/);
+  await capture("dashboard");
+  await page.goto("/app/organizations/new");
+  await page.getByLabel("Organization slug").fill("studio" + suffix);
+  await page.getByLabel("Organization name").fill("Studio");
+  await button("Create organization").click();
+  await page.getByText("Teams", { exact: true }).click();
+  await page.getByLabel("Team name").fill("platform");
+  await button("Create team").click();
+  await page.getByLabel("Member from current page").selectOption({ label: "You" });
+  await button("Add to platform").click();
+  await expect(button("Remove from platform")).toBeVisible();
+  await capture("team");
+  await page.goto("/app/repositories/new");
+  await page.getByLabel("Repository name").fill("publishing-" + suffix);
+  await button("Create repository").click();
+  await page.locator("summary").filter({ hasText: "Branches, tags" }).click();
+  const tools = page
+    .locator("details")
+    .filter({ has: page.locator("summary", { hasText: "Branches, tags" }) });
+  await tools.getByLabel("README.md").fill("# First revision");
+  await button("Commit to main").click();
+  await button("New branch").click();
+  await page.getByLabel("Branch name", { exact: true }).fill("docs");
+  await button("Create branch").click();
+  await tools.getByLabel("Source branch").selectOption({ label: "docs" });
+  await button("Edit README").click();
+  await expect(tools.getByLabel("README.md")).toHaveValue("# First revision");
+  await tools.getByLabel("README.md").fill("# Second revision");
+  await button("Commit to docs").click();
+  await expect(tools.getByRole("status")).toContainText("Saved.");
+  await page.getByLabel("Issue title").fill("Check documentation");
+  await button("Create issue").click();
+  await page.locator("summary", { hasText: "Comments" }).click();
+  await page.getByLabel("Comment", { exact: true }).fill("Ready for review");
+  await button("Post comment").click();
+  await expect(page.getByText("Ready for review", { exact: true })).toBeVisible();
+  await page.getByLabel("Pull request title").fill("Revise README");
+  await page.getByRole("textbox", { name: "Source branch" }).fill("docs");
+  await button("Create pull request").click();
+  await page.locator("summary", { hasText: "Reviews" }).click();
+  await page.getByLabel("Review notes").fill("Checked formatting");
+  await button("Submit review").click();
+  await expect(page.getByText("Checked formatting", { exact: true })).toBeVisible();
+  await button("Merge pull request").click();
+  await expect(button("Merge pull request")).toHaveCount(0);
+  await tools.getByLabel("Source branch").selectOption({ label: "main" });
+  await button("New tag").click();
+  await page.getByLabel("Tag name").fill("v1");
+  await button("Create tag").click();
+  await expect(tools.getByRole("status")).toContainText("Saved.");
+  await button("New release").click();
+  await page.getByLabel("Release notes").fill("Documentation update");
+  await button("Publish release").click();
+  await expect(tools.locator("article")).toContainText("Documentation update");
+  await page.reload();
+  await button("README.md").click();
+  await expect(page.locator(".repository-file-viewer")).toContainText("Second revision");
+  await page.locator(".repository-history-commit").first().click();
+  await expect(page.locator(".repository-diff-list")).toContainText("Second revision");
+  await expect(page).toHaveURL(/file=README.md.*commit=/);
+  await page.reload();
+  await expect(page.locator(".repository-diff-list")).toContainText("Second revision");
+  await page.locator(".repository-diff-list").scrollIntoViewIfNeeded();
+  await capture("repository");
+  await page.goBack();
+  await expect(page.locator(".repository-file-viewer")).toContainText("Second revision");
+  await expect(page.locator(".repository-diff-list")).toHaveCount(0);
+  await page.locator("summary", { hasText: "Branches, tags" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("Archive repository").click();
+  await button("Restore repository").click();
+  await expect(button("Archive repository")).toBeVisible();
+  expect(errors).toEqual([]);
+});

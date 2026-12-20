@@ -332,3 +332,28 @@ def test_missing_non_branch_head_reference_is_not_treated_as_unborn(tmp_path):
 
     with pytest.raises(ReferenceNotFoundError):
         resolve_head(repository)
+
+
+def test_publish_tag_and_stale_writers(tmp_path, monkeypatch, capsys):
+    from commitverse_core.cli import main
+    from commitverse_core.commits import CommitIdentity
+    from commitverse_core.publishing import commit_readme
+    from commitverse_core.refs import ReferenceExpectationError, resolve_head
+    from commitverse_core.repository import initialize_repository
+
+    repo = initialize_repository(tmp_path / "bare", bare=True)
+    monkeypatch.chdir(repo.root)
+    identity = CommitIdentity("Fixture", "test@example.test", 1700000000, 0)
+    assert main(["tag", "empty"]) != 0
+    first = commit_readme(repo, "main", None, "☀", identity)
+    assert main(["tag", "release/v1"]) == 0
+    assert main(["tag", "release/v1"]) != 0
+    capsys.readouterr()
+    assert main(["tag"]) == 0
+    assert capsys.readouterr().out.strip() == "release/v1"
+    next_id = commit_readme(repo, "main", first, "new", identity)
+    assert main(["rev-parse", "refs/tags/release/v1"]) == 0
+    assert capsys.readouterr().out.strip() == first
+    with pytest.raises(ReferenceExpectationError):
+        commit_readme(repo, "main", first, "stale", identity)
+    assert resolve_head(repo) == next_id

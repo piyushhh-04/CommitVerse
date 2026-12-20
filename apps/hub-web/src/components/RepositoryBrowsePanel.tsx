@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { protectedQueryKey } from "../app/protectedQueryCache";
 import { ApiError } from "../api/client";
@@ -39,10 +39,20 @@ export function RepositoryBrowsePanel({
   userId: string;
   anonymous?: boolean;
 }) {
-  const [path, setPath] = useState("");
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [selectedRef, setSelectedRef] = useState("HEAD");
-  const [selectedCommit, setSelectedCommit] = useState<string | null>(null);
+  const [params, navigate] = useSearchParams();
+  const path = params.get("dir") ?? "";
+  const selectedFile = params.get("file");
+  const selectedRef = params.get("ref") ?? "HEAD";
+  const selectedCommit = params.get("commit");
+
+  function select(changes: Record<string, string | null>) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    navigate(next, { preventScrollReset: true });
+  }
   const isAnonymous = anonymous || !userId;
   const queryKey = (scope: readonly unknown[]) =>
     isAnonymous
@@ -99,10 +109,9 @@ export function RepositoryBrowsePanel({
   function selectEntry(entry: RepositoryTreeEntry) {
     const nextPath = path ? `${path}/${entry.name}` : entry.name;
     if (entry.type === "tree") {
-      setSelectedFile(null);
-      setPath(nextPath);
+      select({ file: null, dir: nextPath });
     } else {
-      setSelectedFile(nextPath);
+      select({ file: nextPath });
     }
   }
 
@@ -118,10 +127,7 @@ export function RepositoryBrowsePanel({
           <select
             value={selectedRef}
             onChange={(event) => {
-              setSelectedRef(event.target.value);
-              setPath("");
-              setSelectedFile(null);
-              setSelectedCommit(null);
+              select({ ref: event.target.value, dir: null, file: null, commit: null });
             }}
           >
             <option value="HEAD">HEAD</option>
@@ -163,8 +169,10 @@ export function RepositoryBrowsePanel({
               type="button"
               disabled={!path}
               onClick={() => {
-                setSelectedFile(null);
-                setPath(path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+                select({
+                  file: null,
+                  dir: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null,
+                });
               }}
             >
               ← Up
@@ -238,7 +246,7 @@ export function RepositoryBrowsePanel({
                 <button
                   className="repository-history-commit"
                   type="button"
-                  onClick={() => setSelectedCommit(commit.object_id)}
+                  onClick={() => select({ commit: commit.object_id })}
                   aria-pressed={selectedCommit === commit.object_id}
                 >
                   <code>{commit.object_id.slice(0, 10)}</code>

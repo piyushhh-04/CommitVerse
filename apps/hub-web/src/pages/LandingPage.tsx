@@ -28,8 +28,8 @@ function LandingPage() {
                 built from the <span>objects up.</span>
               </h1>
               <p className="hero-description">
-                Python Core builds local Git-like repositories. Hub adds account management and
-                read-only repository browsing.
+                Python Core builds local Git-like repositories. Hub adds account management, code
+                review and releases.
               </p>
               <div className="hero-actions">
                 <a className="button button-primary" href="/register">
@@ -100,8 +100,8 @@ function LandingPage() {
             <div className="capability-row" role="listitem">
               <h3>Core</h3>
               <p>
-                Initialize and inspect local repositories; stage files; create commits; manage
-                branches; read history, status, and diffs; perform basic merges.
+                Stage files, commit changes and compare branches. Inspect local history and merge
+                compatible changes.
               </p>
               <span>Python · local</span>
             </div>
@@ -109,17 +109,17 @@ function LandingPage() {
               <h3>Hub</h3>
               <p>
                 Manage accounts, profiles, personal and organization repositories, memberships,
-                invitations, issues, and pull requests through the local API.
+                teams, issues and pull requests.
               </p>
               <span>FastAPI · local</span>
             </div>
             <div className="capability-row" role="listitem">
               <h3>Repository browser</h3>
               <p>
-                Browse authorized trees, files, branches, tags, commits, and bounded diffs without
-                writing repository contents from the web app.
+                Browse authorized trees, files and diffs, commit README changes, review a branch and
+                publish a tagged release.
               </p>
-              <span>Read-only</span>
+              <span>Core + Hub</span>
             </div>
           </div>
         </section>

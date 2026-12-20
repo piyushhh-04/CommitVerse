@@ -16,6 +16,7 @@ from commitverse_hub.api.v1.repositories import (
     router as repositories_router,
 )
 from commitverse_hub.api.v1.users import router as users_router
+from commitverse_hub.api.v1.workspace import router as workspace_router
 
 router = APIRouter()
 router.include_router(health_router)
@@ -29,3 +30,4 @@ router.include_router(users_router)
 router.include_router(browse_router)
 router.include_router(collaboration_router)
 router.include_router(platform_router)
+router.include_router(workspace_router)

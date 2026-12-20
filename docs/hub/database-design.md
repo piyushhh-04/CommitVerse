@@ -1,5 +1,7 @@
 # CommitVerse Hub Database Design
 
+> Historical design and milestone notes. See the [current implementation and verification record](../engineering/STATUS.md) for shipped behavior and open risks.
+
 ## Status and database boundary
 
 This approved initial Hub PostgreSQL schema is implemented in SQLAlchemy

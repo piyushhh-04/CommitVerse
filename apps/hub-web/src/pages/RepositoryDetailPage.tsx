@@ -1,3 +1,4 @@
+import { Publishing } from "../components/WorkspaceTools";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -208,6 +209,7 @@ export function RepositoryDetailPage() {
         requires sign-in; private repositories remain protected.
       </p>
 
+      <Publishing key={repository.id} repositoryId={repository.id} userId={userId} />
       <RepositoryBrowsePanel repositoryId={repository.id} userId={userId} />
       {repository.visibility === "public" ? (
         <Link className="repository-secondary-action" to={`/browse/${repository.id}`}>

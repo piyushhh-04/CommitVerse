@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { ThemeToggle } from "../theme/ThemeProvider";
@@ -16,7 +16,9 @@ function requestsHeadingFocus(state: unknown): boolean {
 export function AuthenticatedShell() {
   const auth = useAuth();
   const location = useLocation();
-  const [isNavigationOpen, setIsNavigationOpen] = useState(false);
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const isNavigationOpen = openPath === location.key;
+  if (openPath !== null && !isNavigationOpen) setOpenPath(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
   const previousPathname = useRef(location.pathname);
@@ -27,13 +29,7 @@ export function AuthenticatedShell() {
       ? auth.operation.error
       : null;
 
-  useMobileNavigation(isNavigationOpen, menuButtonRef, navigationRef, () =>
-    setIsNavigationOpen(false),
-  );
-
-  useEffect(() => {
-    setIsNavigationOpen(false);
-  }, [location.pathname]);
+  useMobileNavigation(isNavigationOpen, menuButtonRef, navigationRef, () => setOpenPath(null));
 
   useLayoutEffect(() => {
     const pathnameChanged = previousPathname.current !== location.pathname;
@@ -84,7 +80,7 @@ export function AuthenticatedShell() {
     } else if (isCompactNavigation) {
       focusDestinationHeading.current = true;
     }
-    setIsNavigationOpen(false);
+    setOpenPath(null);
   }
 
   return (
@@ -111,7 +107,7 @@ export function AuthenticatedShell() {
             }
             aria-expanded={isNavigationOpen}
             aria-controls="app-navigation"
-            onClick={() => setIsNavigationOpen((open) => !open)}
+            onClick={() => setOpenPath(isNavigationOpen ? null : location.key)}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true">
               {isNavigationOpen ? (

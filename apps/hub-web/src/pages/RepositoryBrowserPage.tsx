@@ -1,3 +1,5 @@
+import { RepositoryCollaborationPanel } from "../components/RepositoryCollaborationPanel";
+import { Publishing } from "../components/WorkspaceTools";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { RepositoryBrowsePanel } from "../components/RepositoryBrowsePanel";
@@ -55,7 +57,13 @@ export function AuthenticatedRepositoryBrowserPage() {
           </p>
         </div>
       </header>
+      <Publishing key={repositoryId} repositoryId={repositoryId} userId={userId} manage={false} />
       <RepositoryBrowsePanel repositoryId={repositoryId} userId={userId} />
+      <RepositoryCollaborationPanel
+        key={"discussion" + repositoryId}
+        repositoryId={repositoryId}
+        userId={userId}
+      />
     </main>
   );
 }

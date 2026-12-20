@@ -271,8 +271,7 @@ Organization repository routes support create/list/detail/update/delete for
 current organization owners and admins. Ordinary organization membership does
 not imply repository visibility; direct grant management is restricted to
 repository managers. Authorized browsing supports HEAD, validated local
-branches/tags, bounded trees/blobs/history, and reachable commit details; diff
-browsing remains future work.
+branches/tags, bounded trees/blobs/history, reachable commit details and first-parent diffs.
 
 The storage root is created with private permissions when needed. Repository
 creation publishes a verified Core bare repository from a temporary sibling
@@ -355,23 +354,27 @@ HUB_TEST_DATABASE_URL="$HUB_DATABASE_URL" PYTHONDONTWRITEBYTECODE=1 \
 Schema tests apply, downgrade, and re-apply the migration against a temporary
 SQLite database, then compare SQLAlchemy metadata and inspect indexes.
 SQLite/Alembic cannot reflect expression-based indexes, so their created SQL
-is checked directly. Historical PostgreSQL verification covered initial
-revision `40037b3edad7`; during final release-readiness verification current
-head `a7d4d1d1f7ed` was applied to a dedicated isolated PostgreSQL 17.11
-database. This local result does not establish hosted deployment readiness.
+is checked directly. PostgreSQL results are in the [verification checkpoint](../../docs/engineering/STATUS.md).
 
-## Current limitations
+## Publishing and collaboration
 
-Organization metadata, membership, owner/admin organization-repository metadata,
-direct grant management, and bounded authorized repository browsing APIs are
-implemented for HEAD, validated local branches/tags, and reachable commit
-details. Organization and repository invitation APIs and web
-create/list/revoke/accept workflows are implemented without email delivery;
-tokens are shared manually. Public repositories support bounded anonymous
-read-only browsing by ID, but there is no public repository discovery or
-public repository metadata endpoint. Advanced diff browsing,
-automated reconciliation, cross-process repository
-coordination, network Git protocols, and deployment are not implemented. There are no
-configured rate limits or production backup/restore procedures. Local
-PostgreSQL validation does not establish cloud deployment readiness; hosting
-and repository storage remain subject to the project's strict ₹0 policy.
+Discover request and response models at the local `/docs` or `/openapi.json`.
+The routes below are relative to `/api/v1`. Writes require the cookie session,
+allowed Origin and CSRF header. IDs are UUIDs.
+
+| Resource | Behavior |
+| --- | --- |
+| GET and POST /organizations/{id}/teams | List rosters. Managers create or delete a team and add or remove organization members by user_id. |
+| GET /repositories/{id}/workspace | Read archive and write status and a page of releases. |
+| POST /repositories/{id}/workspace | Send kind archive with archived, readme with branch/content/expected, branch or tag with name/source, or release with tag/notes. Use null expected only for initial main. |
+| GET and POST /repositories/{id}/issues | List by state, limit and offset or create. PATCH an issue by ID to close or reopen. GET and POST its /comments. |
+| GET and POST /repositories/{id}/pull-requests | List or create a proposal from source_branch to target_branch. GET and POST /{pull_request_id}/reviews and POST /{pull_request_id}/merge. |
+| PUT /repositories/{id}/branches/{branch_name}/protection | Managers configure PR, approval and CI requirements. |
+| GET /repositories/search | Search name and description with query, limit and offset. |
+
+Workspace, roster and review lists use 50 rows per page and accept offset.
+Only personal owners or organization managers may archive and restore. Archive
+blocks content, collaboration and new workflow writes. Administrative settings
+and access management remain available. Session endpoints share a local limit
+of 20 login or registration attempts per client address per minute. Invitation
+creation allows 30 per minute. These limits are process-local.

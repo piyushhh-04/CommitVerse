@@ -13,7 +13,7 @@ from commitverse_core.commits import (
 )
 from commitverse_core.config import ConfigurationError, ConfigurationDocument
 from commitverse_core.index import read_index
-from commitverse_core.refs import current_branch, resolve_head, update_head
+from commitverse_core.refs import compare_and_swap_ref, current_branch, resolve_head, update_head
 from commitverse_core.repository import Repository
 from commitverse_core.trees import write_tree
 
@@ -121,6 +121,7 @@ def create_commit(
     )
 
     index = read_index(repository.git_dir / "index")
+    branch = current_branch(repository)
     parent_id = resolve_head(repository)
     tree_id = write_tree(repository.objects_dir, index.entries)
     if parent_id is None and not index.entries:
@@ -140,7 +141,10 @@ def create_commit(
         message=message_bytes,
     )
     object_id = write_commit(repository.objects_dir, commit)
-    update_head(repository, object_id)
+    if branch is None:
+        update_head(repository, object_id)
+    else:
+        compare_and_swap_ref(repository, f"refs/heads/{branch}", parent_id, object_id)
     return CommitResult(
         object_id=object_id,
         tree_id=tree_id,

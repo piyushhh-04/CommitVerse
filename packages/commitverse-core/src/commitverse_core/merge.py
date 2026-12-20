@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from commitverse_core.checkout import _tree_files, checkout_commit
 from commitverse_core.commit_service import resolve_identities
-from commitverse_core.commits import Commit, read_commit, write_commit
+from commitverse_core.commits import CommitIdentity, Commit, read_commit, write_commit
 from commitverse_core.merge_base import MergeBaseError, find_merge_base, is_ancestor
 from commitverse_core.objects.store import read_object, write_object
 from commitverse_core.refs import (
@@ -15,7 +15,7 @@ from commitverse_core.refs import (
     read_head,
     resolve_branch,
     resolve_head,
-    write_ref,
+    compare_and_swap_ref,
 )
 from commitverse_core.repository import Repository
 from commitverse_core.status import StatusError, collect_snapshot
@@ -34,10 +34,14 @@ class Conflict:
 
 def _files(repository: Repository, commit_id: str) -> dict[bytes, tuple[str, str, bytes]]:
     result: dict[bytes, tuple[str, str, bytes]] = {}
+    total = 0
     for path, (mode, object_id) in _tree_files(repository, read_commit(repository.objects_dir, commit_id).tree_id).items():
         object_type, payload = read_object(repository.objects_dir, object_id)
         if object_type != "blob":
             raise MergeError(f"tree path {path!r} does not reference a blob")
+        total += len(payload)
+        if total > 64 * 1024**2:
+            raise MergeError("merge input exceeds 64 MiB per snapshot")
         result[path] = (mode, object_id, payload)
     return result
 
@@ -51,6 +55,8 @@ def _combine_text(base: bytes, left: bytes, right: bytes) -> bytes | None:
         return left
     if b"\0" in base + left + right:
         return None
+    if max(len(base), len(left), len(right)) > 2 * 1024**2:
+        raise MergeError("automatic text merge exceeds 2 MiB per file")
     base_lines = base.splitlines(keepends=True)
     left_lines = left.splitlines(keepends=True)
     right_lines = right.splitlines(keepends=True)
@@ -87,7 +93,7 @@ def merge_branch(repository: Repository, branch_name: str) -> tuple[str, str]:
         branch = current_branch(repository)
         if branch is None:
             raise MergeError("cannot merge in detached HEAD")
-        return _merge_bare(repository, branch, branch_name, current, other)
+        return merge_bare(repository, branch, branch_name, current, other)
     try:
         snapshot = collect_snapshot(repository)
     except (OSError, StatusError, ValueError) as error:
@@ -162,19 +168,22 @@ def merge_branch(repository: Repository, branch_name: str) -> tuple[str, str]:
     return "merged", merge_id
 
 
-def _merge_bare(
+def merge_bare(
     repository: Repository,
     target_branch: str,
     source_branch: str,
     target_commit: str,
     source_commit: str,
+    identity: CommitIdentity | None = None,
 ) -> tuple[str, str]:
+    if not repository.bare or resolve_branch(repository, source_branch) != source_commit:
+        raise MergeError("expected an unchanged source in a bare repository")
     if is_ancestor(repository, source_commit, target_commit):
         return "already-up-to-date", target_commit
     if is_ancestor(repository, target_commit, source_commit):
-        write_ref(
+        compare_and_swap_ref(
             repository,
-            f"refs/heads/{target_branch}",
+            f"refs/heads/{target_branch}", target_commit,
             source_commit,
         )
         return "fast-forward", source_commit
@@ -228,11 +237,12 @@ def _merge_bare(
         raise MergeError(f"merge conflicts: {details}")
 
     tree_id = _tree_from_files(repository, merged)
-    author, committer = resolve_identities(
-        repository,
-        environment=dict(os.environ),
-        now=datetime.now().astimezone(),
-    )
+    if identity is None:
+        author, committer = resolve_identities(
+            repository, environment=dict(os.environ), now=datetime.now().astimezone(),
+        )
+    else:
+        author = committer = identity
     merge_commit = Commit(
         tree_id,
         (target_commit, source_commit),
@@ -241,9 +251,9 @@ def _merge_bare(
         f"Merge branch '{source_branch}' into '{target_branch}'\n".encode(),
     )
     merge_id = write_commit(repository.objects_dir, merge_commit)
-    write_ref(
+    compare_and_swap_ref(
         repository,
-        f"refs/heads/{target_branch}",
+        f"refs/heads/{target_branch}", target_commit,
         merge_id,
     )
     return "merged", merge_id

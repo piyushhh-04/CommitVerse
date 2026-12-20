@@ -20,6 +20,7 @@ from commitverse_hub.config.settings import Settings
 from commitverse_hub.db.models import (
     AuditEvent,
     Invitation,
+    Organization,
     OrganizationMembership,
     Repository,
     RepositoryUserPermission,
@@ -318,38 +319,35 @@ def search_repositories(
     user: User = Depends(get_authenticated_user),
 ) -> RepositorySearchResponse:
     factory = _session_factory(request)
-    normalized = f"%{query.strip().lower()}%"
+    if not query.strip():
+        raise HubApplicationError(422, "validation_error", "Enter a search term.")
     try:
         with factory() as db:
-            owned = select(Repository.id).where(
-                Repository.owner_user_id == user.id,
-                Repository.lifecycle_state != "deleted",
-            )
             direct = select(RepositoryUserPermission.repository_id).where(
                 RepositoryUserPermission.user_id == user.id,
             )
-            org = select(Repository.owner_organization_id).join(
-                OrganizationMembership,
-                OrganizationMembership.organization_id == Repository.owner_organization_id,
-            ).where(
+            org = select(OrganizationMembership.organization_id).where(
                 OrganizationMembership.user_id == user.id,
-                Repository.lifecycle_state != "deleted",
+                OrganizationMembership.role.in_(("owner", "admin")),
             )
             filters = (
+                Repository.lifecycle_state == "ready",
+                or_(Repository.owner_organization_id.is_(None),
+                    Repository.owner_organization_id.in_(select(Organization.id).where(Organization.state == "active"))),
                 or_(
-                    Repository.id.in_(owned),
+                    Repository.owner_user_id == user.id,
                     Repository.id.in_(direct),
                     Repository.owner_organization_id.in_(org),
                     Repository.visibility == "public",
                 ),
                 or_(
-                    func.lower(Repository.slug).contains(query.strip().lower()),
-                    func.lower(func.coalesce(Repository.description, "")).contains(query.strip().lower()),
+                    func.lower(Repository.slug).contains(query.strip().lower(), autoescape=True),
+                    func.lower(func.coalesce(Repository.description, "")).contains(query.strip().lower(), autoescape=True),
                 ),
             )
             total = db.scalar(select(func.count()).select_from(Repository).where(*filters))
             items = list(db.scalars(
-                select(Repository).where(*filters).order_by(Repository.updated_at.desc()).limit(limit).offset(offset)
+                select(Repository).where(*filters).order_by(Repository.updated_at.desc(), Repository.id).limit(limit).offset(offset)
             ))
             return RepositorySearchResponse(
                 items=[RepositoryResponse.from_repository(item) for item in items],
@@ -423,6 +421,7 @@ def create_repository_invitation_route(
     user: User = Depends(get_authenticated_user),
 ) -> RepositoryInvitationCreateResponse:
     require_authenticated_csrf(request)
+    request.app.state.limits.check(request, "invitations", 30)
     try:
         issued = create_repository_invitation(
             _session_factory(request),

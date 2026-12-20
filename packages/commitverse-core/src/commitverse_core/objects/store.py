@@ -19,9 +19,12 @@ class ObjectResourceLimitError(ValueError):
 
 def write_object(objects_dir: Path, object_type: str, payload: bytes) -> str:
     """Write a canonical object atomically and return its SHA-1 object ID."""
+    if len(payload) > 64 * 1024**2:
+        raise ObjectResourceLimitError("object exceeds 64 MiB")
     canonical = serialize_object(object_type, payload)
     object_id = hash_object(object_type, payload)
     destination = objects_dir / object_id[:2] / object_id[2:]
+    _check_directory(objects_dir, destination.parent)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     temporary_path: Path | None = None
@@ -49,54 +52,16 @@ def write_object(objects_dir: Path, object_type: str, payload: bytes) -> str:
 
 def read_object(objects_dir: Path, object_id: str) -> tuple[str, bytes]:
     """Read and verify a loose object by its lowercase SHA-1 ID."""
-    if not isinstance(object_id, str) or _OBJECT_ID_PATTERN.fullmatch(object_id) is None:
-        raise ValueError("object ID must be 40 lowercase hexadecimal characters")
+    kind, payload, _ = read_object_bounded(
+        objects_dir, object_id, max_compressed_size=65 * 1024**2,
+        max_decompressed_size=64 * 1024**2 + 32,
+    )
+    return kind, payload
 
-    object_path = objects_dir / object_id[:2] / object_id[2:]
-    compressed = object_path.read_bytes()
-    decompressor = zlib.decompressobj()
-    try:
-        canonical = decompressor.decompress(compressed) + decompressor.flush()
-    except zlib.error as error:
-        raise ValueError("object contains invalid zlib data") from error
 
-    if not decompressor.eof:
-        raise ValueError("object contains truncated zlib data")
-    if decompressor.unused_data or decompressor.unconsumed_tail:
-        raise ValueError("object contains trailing compressed data")
-
-    header, separator, payload = canonical.partition(b"\0")
-    if not separator:
-        raise ValueError("object header is missing its NUL terminator")
-
-    header_parts = header.split(b" ")
-    if len(header_parts) != 2:
-        raise ValueError("object header must contain a type and decimal size")
-
-    object_type_bytes, size_bytes = header_parts
-    try:
-        object_type = object_type_bytes.decode("ascii")
-    except UnicodeDecodeError as error:
-        raise ValueError("object type must be ASCII") from error
-
-    if object_type not in _SUPPORTED_OBJECT_TYPES:
-        raise ValueError(f"unsupported object type: {object_type!r}")
-    if (
-        not size_bytes
-        or any(byte < ord("0") or byte > ord("9") for byte in size_bytes)
-        or (len(size_bytes) > 1 and size_bytes.startswith(b"0"))
-    ):
-        raise ValueError("object size must be a canonical nonnegative decimal")
-
-    declared_size = int(size_bytes)
-    if len(payload) != declared_size:
-        raise ValueError(
-            f"object declares {declared_size} payload bytes but contains {len(payload)}"
-        )
-    if hash_object(object_type, payload) != object_id:
-        raise ValueError(f"object content does not match object ID {object_id}")
-
-    return object_type, payload
+def _check_directory(objects_dir: Path, shard: Path) -> None:
+    if objects_dir.is_symlink() or shard.is_symlink():
+        raise ValueError("unsafe object directory")
 
 
 def read_object_bounded(
@@ -112,6 +77,7 @@ def read_object_bounded(
     if max_compressed_size < 0 or max_decompressed_size < 0:
         raise ValueError("object resource limits must be nonnegative")
     object_path = objects_dir / object_id[:2] / object_id[2:]
+    _check_directory(objects_dir, object_path.parent)
     try:
         metadata = object_path.lstat()
         if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
@@ -121,7 +87,10 @@ def read_object_bounded(
             raise ObjectResourceLimitError(
                 f"compressed object exceeds {max_compressed_size} bytes: {object_id}"
             )
-        compressed = object_path.read_bytes()
+        with object_path.open("rb") as stream:
+            compressed = stream.read(compressed_size + 1)
+        if len(compressed) != compressed_size:
+            raise ValueError("object changed during read")
     except ObjectResourceLimitError:
         raise
     except OSError:

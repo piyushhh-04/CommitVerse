@@ -1,3 +1,5 @@
+import { Pages } from "../components/WorkspaceTools";
+import { protectedQueryKey } from "../app/protectedQueryCache";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -33,18 +35,19 @@ export function RepositoriesPage() {
   const auth = useAuth();
   const userId = auth.status === "authenticated" ? auth.user.id : "";
   const [offset, setOffset] = useState(0);
+  const [searchOffset, setSearchOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const repositoriesQuery = useQuery({
     ...personalRepositoryListQueryOptions(userId, { limit: REPOSITORIES_PAGE_SIZE, offset }),
     enabled: Boolean(userId),
   });
   const searchQueryResult = useQuery({
-    queryKey: ["repositories", "search", userId, searchQuery],
-    queryFn: () => searchRepositories(searchQuery),
+    queryKey: protectedQueryKey(userId, "repositories", "search", searchQuery, searchOffset),
+    queryFn: () => searchRepositories(searchQuery, { limit: 50, offset: searchOffset }),
     enabled: Boolean(userId && searchQuery.trim()),
   });
   const activityQuery = useQuery({
-    queryKey: ["repositories", "activity", userId],
+    queryKey: protectedQueryKey(userId, "repositories", "activity"),
     queryFn: () => getRepositoryActivity(20),
     enabled: Boolean(userId),
   });
@@ -93,15 +96,29 @@ export function RepositoriesPage() {
           Repository name or description
           <input
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => {
+              setSearchOffset(0);
+              setSearchQuery(event.target.value);
+            }}
             placeholder="Search repositories"
           />
         </label>
-        {searchQueryResult.data?.items.length ? (
+        {searchQueryResult.isLoading ? (
+          <p>Searching…</p>
+        ) : searchQueryResult.error ? (
+          <p role="alert">{searchQueryResult.error.message}</p>
+        ) : searchQueryResult.data?.items.length ? (
           <ul className="repository-list" aria-label="Repository search results">
             {searchQueryResult.data.items.map((repository) => (
               <li key={repository.id}>
-                <Link className="repository-name-link" to={`/app/repositories/${repository.id}`}>
+                <Link
+                  className="repository-name-link"
+                  to={
+                    repository.visibility === "public"
+                      ? `/browse/${repository.id}`
+                      : `/app/repository-browser/${repository.id}`
+                  }
+                >
                   {repository.name}
                 </Link>
                 <p>{repository.description || "No description provided."}</p>
@@ -111,6 +128,11 @@ export function RepositoriesPage() {
         ) : searchQuery.trim() ? (
           <p className="repository-state">No repositories match this search.</p>
         ) : null}
+        <Pages
+          offset={searchOffset}
+          setOffset={setSearchOffset}
+          count={searchQueryResult.data?.items.length ?? 0}
+        />
       </section>
       {activityQuery.data?.length ? (
         <section className="repository-form-section" aria-labelledby="activity-title">

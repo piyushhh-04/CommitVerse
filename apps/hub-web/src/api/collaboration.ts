@@ -1,4 +1,4 @@
-import { apiClient, API_BASE_PATH } from "./client";
+import { apiClient } from "./client";
 
 export interface RepositoryIssue {
   id: string;
@@ -33,22 +33,26 @@ export interface PullRequest {
   updated_at: string;
 }
 
-export async function listIssues(repositoryId: string, state: "open" | "closed" | "all" = "open") {
+export async function listIssues(
+  repositoryId: string,
+  state: "open" | "closed" | "all" = "open",
+  offset = 0,
+) {
   return apiClient.get<RepositoryIssueList>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/issues?state=${state}&limit=100`,
+    `/repositories/${encodeURIComponent(repositoryId)}/issues?state=${state}&limit=50&offset=${offset}`,
   );
 }
 
 export async function createIssue(repositoryId: string, title: string, body: string | null) {
   return apiClient.post<RepositoryIssue, { title: string; body: string | null }>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/issues`,
+    `/repositories/${encodeURIComponent(repositoryId)}/issues`,
     { title, body },
   );
 }
 
 export async function closeIssue(repositoryId: string, issueId: string) {
   return apiClient.patch<RepositoryIssue, { state: "closed" }>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/issues/${encodeURIComponent(issueId)}`,
+    `/repositories/${encodeURIComponent(repositoryId)}/issues/${encodeURIComponent(issueId)}`,
     { state: "closed" },
   );
 }
@@ -56,9 +60,10 @@ export async function closeIssue(repositoryId: string, issueId: string) {
 export async function listPullRequests(
   repositoryId: string,
   state: "open" | "closed" | "merged" | "all" = "open",
+  offset = 0,
 ) {
   return apiClient.get<PullRequest[]>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/pull-requests?state=${state}`,
+    `/repositories/${encodeURIComponent(repositoryId)}/pull-requests?state=${state}&offset=${offset}`,
   );
 }
 
@@ -78,7 +83,7 @@ export async function createPullRequest(
       target_branch: string;
       draft: boolean;
     }
-  >(`${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/pull-requests`, {
+  >(`/repositories/${encodeURIComponent(repositoryId)}/pull-requests`, {
     title,
     body,
     source_branch: sourceBranch,
@@ -89,7 +94,7 @@ export async function createPullRequest(
 
 export async function mergePullRequest(repositoryId: string, pullRequestId: string) {
   return apiClient.post<PullRequest>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/pull-requests/${encodeURIComponent(pullRequestId)}/merge`,
+    `/repositories/${encodeURIComponent(repositoryId)}/pull-requests/${encodeURIComponent(pullRequestId)}/merge`,
   );
 }
 
@@ -121,20 +126,18 @@ export interface Execution {
 }
 
 export async function listExecutions(repositoryId: string) {
-  return apiClient.get<Execution[]>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/executions`,
-  );
+  return apiClient.get<Execution[]>(`/repositories/${encodeURIComponent(repositoryId)}/executions`);
 }
 
 export async function getExecution(repositoryId: string, executionId: string) {
   return apiClient.get<Execution>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/executions/${encodeURIComponent(executionId)}`,
+    `/repositories/${encodeURIComponent(repositoryId)}/executions/${encodeURIComponent(executionId)}`,
   );
 }
 
 export async function cancelExecution(repositoryId: string, executionId: string) {
   return apiClient.post<Execution>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/executions/${encodeURIComponent(executionId)}/cancel`,
+    `/repositories/${encodeURIComponent(repositoryId)}/executions/${encodeURIComponent(executionId)}/cancel`,
   );
 }
 
@@ -156,7 +159,7 @@ export async function createAITask(
   return apiClient.post<
     AITask,
     { kind: string; query: string; provider: "deterministic" | "ollama" }
-  >(`${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/ai/tasks`, {
+  >(`/repositories/${encodeURIComponent(repositoryId)}/ai/tasks`, {
     kind,
     query,
     provider,
@@ -176,7 +179,7 @@ export interface ReviewComment {
 
 export async function listReviewComments(repositoryId: string, pullRequestId: string) {
   return apiClient.get<ReviewComment[]>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/pull-requests/${encodeURIComponent(pullRequestId)}/review-comments`,
+    `/repositories/${encodeURIComponent(repositoryId)}/pull-requests/${encodeURIComponent(pullRequestId)}/review-comments`,
   );
 }
 
@@ -189,6 +192,6 @@ export interface IndexStatus {
 
 export async function getIndexStatus(repositoryId: string) {
   return apiClient.get<IndexStatus>(
-    `${API_BASE_PATH}/repositories/${encodeURIComponent(repositoryId)}/index/status`,
+    `/repositories/${encodeURIComponent(repositoryId)}/index/status`,
   );
 }

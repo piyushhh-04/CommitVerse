@@ -107,3 +107,12 @@ repository-root `.venv` with the Hub API package installed.
 - Open Graph title/description metadata is included. A canonical URL and
   absolute social preview image should be added after the public site domain is
   selected.
+
+## Publishing
+
+Expand **Branches, tags and releases** on a repository. Commit the initial
+README on main, create a branch, select it and edit the README. Open a pull
+request against main, review and merge, then create a tag on main and publish
+notes. Organization details include a Teams section. The browser keeps ref,
+directory, file and commit selections in the URL. See the [local verification
+guide](../../docs/DEVELOPMENT.md) for browser and PostgreSQL setup.

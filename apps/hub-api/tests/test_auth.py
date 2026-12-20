@@ -1118,3 +1118,16 @@ def test_cookie_environment_configuration_is_loaded() -> None:
     assert settings.auth_cookie.httponly
     with pytest.raises(ValueError, match="HttpOnly"):
         Settings.from_environment({"HUB_SESSION_COOKIE_HTTPONLY": "false"})
+
+
+def test_local_auth_rate_limit(client):
+    from types import SimpleNamespace
+    from commitverse_hub.auth.limits import RequestLimits
+    from commitverse_hub.errors.handlers import HubApplicationError
+
+    limits = RequestLimits()
+    request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
+    limits.check(request, "authentication", 1)
+    with pytest.raises(HubApplicationError) as exc:
+        limits.check(request, "authentication", 1)
+    assert exc.value.status_code == 429

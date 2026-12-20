@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ context }) => {
+  await context.route("**/api/v1/repositories/activity?*", (route) => route.fulfill({ json: [] }));
+});
 const authenticatedUser = {
   id: "browser-user",
   email: "browser@example.test",

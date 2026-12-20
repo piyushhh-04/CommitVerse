@@ -9,13 +9,15 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from commitverse_core.merge import MergeError, merge_branch
-from commitverse_core.refs import current_branch, resolve_branch, set_head_symbolic
+from commitverse_core.merge import MergeError, merge_bare
+from commitverse_core.commits import CommitIdentity
+from commitverse_core.refs import resolve_branch
 from commitverse_core.repository import Repository as CoreRepository, discover_repository
 
 from commitverse_hub.db.models import (
     BranchProtection,
     IssueComment,
+    Organization,
     OrganizationMembership,
     PullRequest,
     PullRequestReview,
@@ -57,9 +59,16 @@ def _authorize_write(
     repository: Repository,
     actor_user_id: uuid.UUID,
 ) -> None:
+    if repository.lifecycle_state != "ready":
+        raise RepositoryNotFoundError("Repository not found.")
+    if repository.archived:
+        raise CollaborationConflictError("Restore the repository before writing.")
     if repository.owner_user_id == actor_user_id:
         return
     if repository.owner_organization_id is not None:
+        organization = db_session.get(Organization, repository.owner_organization_id)
+        if organization is None or organization.state != "active":
+            raise RepositoryNotFoundError("Repository not found.")
         membership = db_session.scalar(
             select(OrganizationMembership).where(
                 OrganizationMembership.organization_id == repository.owner_organization_id,
@@ -93,7 +102,7 @@ def create_issue(
     body = None if body is None else _text(body, field="Issue body", max_length=10000)
     try:
         with transactional_session(factory) as db_session:
-            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id))
+            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id).with_for_update())
             if repository is None or repository.lifecycle_state != "ready":
                 raise RepositoryNotFoundError("Repository not found.")
             _authorize_write(db_session, repository, actor_user_id)
@@ -156,7 +165,7 @@ def update_issue(
         raise ValueError("Issue state is invalid.")
     try:
         with transactional_session(factory) as db_session:
-            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id))
+            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id).with_for_update())
             if repository is None:
                 raise RepositoryNotFoundError("Repository not found.")
             _authorize_write(db_session, repository, actor_user_id)
@@ -187,7 +196,7 @@ def create_issue_comment(
     body = _text(body, field="Comment", max_length=10000)
     try:
         with transactional_session(factory) as db_session:
-            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id))
+            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id).with_for_update())
             if repository is None:
                 raise RepositoryNotFoundError("Repository not found.")
             _authorize_write(db_session, repository, actor_user_id)
@@ -213,6 +222,8 @@ def list_issue_comments(
     repository_id: uuid.UUID,
     issue_id: uuid.UUID,
     actor_user_id: uuid.UUID,
+    offset: int = 0,
+    limit: int = 50,
 ) -> list[IssueComment]:
     _load_repository(factory, repository_id, actor_user_id)
     with factory() as db_session:
@@ -223,7 +234,7 @@ def list_issue_comments(
         if issue is None:
             raise CollaborationError("Issue not found.")
         return list(db_session.scalars(
-            select(IssueComment).where(IssueComment.issue_id == issue_id).order_by(IssueComment.created_at)
+            select(IssueComment).where(IssueComment.issue_id == issue_id).order_by(IssueComment.created_at, IssueComment.id).limit(limit).offset(offset)
         ))
 
 
@@ -243,6 +254,8 @@ def create_pull_request(
     body = None if body is None else _text(body, field="Pull request body", max_length=10000)
     source_branch = _text(source_branch, field="Source branch", max_length=255)
     target_branch = _text(target_branch, field="Target branch", max_length=255)
+    if draft:
+        raise ValueError("Draft pull requests are unsupported.")
     if source_branch == target_branch:
         raise CollaborationConflictError("Source and target branches must differ.")
     try:
@@ -256,7 +269,7 @@ def create_pull_request(
         raise CollaborationError("Source or target branch was not found.") from exc
     try:
         with transactional_session(factory) as db_session:
-            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id))
+            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id).with_for_update())
             if repository is None:
                 raise RepositoryNotFoundError("Repository not found.")
             _authorize_write(db_session, repository, actor_user_id)
@@ -308,6 +321,8 @@ def list_pull_requests(
     actor_user_id: uuid.UUID,
     *,
     state: str,
+    offset: int = 0,
+    limit: int = 50,
 ) -> list[PullRequest]:
     _load_repository(factory, repository_id, actor_user_id)
     if state not in {"open", "closed", "merged", "all"}:
@@ -317,7 +332,7 @@ def list_pull_requests(
         if state != "all":
             filters.append(PullRequest.state == state)
         return list(db_session.scalars(
-            select(PullRequest).where(*filters).order_by(PullRequest.number.desc())
+            select(PullRequest).where(*filters).order_by(PullRequest.number.desc()).limit(limit).offset(offset)
         ))
 
 
@@ -327,6 +342,7 @@ def create_review(
     pull_request_id: uuid.UUID,
     actor_user_id: uuid.UUID,
     *,
+    storage_path,
     state: str,
     body: str | None,
 ) -> PullRequestReview:
@@ -335,7 +351,7 @@ def create_review(
     body = None if body is None else _text(body, field="Review", max_length=10000)
     try:
         with transactional_session(factory) as db_session:
-            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id))
+            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id).with_for_update())
             if repository is None:
                 raise RepositoryNotFoundError("Repository not found.")
             _authorize_write(db_session, repository, actor_user_id)
@@ -345,7 +361,9 @@ def create_review(
             ))
             if pull_request is None or pull_request.state != "open":
                 raise CollaborationError("Pull request not found or not open.")
+            source_commit = resolve_branch(discover_repository(storage_path), pull_request.source_branch)
             review = PullRequestReview(
+                source_commit=source_commit,
                 pull_request_id=pull_request.id,
                 reviewer_user_id=actor_user_id,
                 state=state,
@@ -378,7 +396,7 @@ def create_review_comment(
         raise ValueError("Review comment line must be positive.")
     try:
         with transactional_session(factory) as db_session:
-            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id))
+            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id).with_for_update())
             if repository is None:
                 raise RepositoryNotFoundError("Repository not found.")
             _authorize_write(db_session, repository, actor_user_id)
@@ -423,17 +441,13 @@ def list_review_comments(
         ))
         if pull_request is None:
             raise CollaborationError("Pull request not found.")
-        review_ids = db_session.scalars(
-            select(PullRequestReview.id).where(
-                PullRequestReview.pull_request_id == pull_request_id
-            )
-        ).all()
-        if not review_ids:
-            return []
+        review_ids = select(PullRequestReview.id).where(
+            PullRequestReview.pull_request_id == pull_request_id
+        )
         return list(db_session.scalars(
             select(PullRequestReviewComment)
             .where(PullRequestReviewComment.review_id.in_(review_ids))
-            .order_by(PullRequestReviewComment.created_at)
+            .order_by(PullRequestReviewComment.created_at, PullRequestReviewComment.id).limit(100)
         ))
 
 
@@ -447,7 +461,7 @@ def merge_pull_request(
 ) -> PullRequest:
     try:
         with transactional_session(factory) as db_session:
-            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id))
+            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id).with_for_update())
             if repository is None:
                 raise RepositoryNotFoundError("Repository not found.")
             _authorize_write(db_session, repository, actor_user_id)
@@ -462,18 +476,27 @@ def merge_pull_request(
                 BranchProtection.repository_id == repository_id,
                 BranchProtection.branch_name == pull_request.target_branch,
             ))
+            core_repository = discover_repository(storage_path)
+            source_commit = resolve_branch(core_repository, pull_request.source_branch)
+            target_commit = resolve_branch(core_repository, pull_request.target_branch)
             if protection is not None and protection.required_approvals > 0:
-                approvals = int(db_session.scalar(
-                    select(func.count()).select_from(PullRequestReview).where(
-                        PullRequestReview.pull_request_id == pull_request.id,
-                        PullRequestReview.state == "approved",
-                    )
-                ) or 0)
+                latest = {}
+                for review in db_session.scalars(select(PullRequestReview).where(
+                    PullRequestReview.pull_request_id == pull_request.id,
+                    PullRequestReview.reviewer_user_id != pull_request.author_user_id,
+                ).order_by(PullRequestReview.created_at.desc(), PullRequestReview.id)):
+                    latest.setdefault(review.reviewer_user_id, review)
+                approvals = 0
+                for reviewer, review in latest.items():
+                    if review.state == "approved" and review.source_commit == source_commit:
+                        try:
+                            _authorize_write(db_session, repository, reviewer)
+                        except RepositoryPermissionError:
+                            continue
+                        approvals += 1
                 if approvals < protection.required_approvals:
-                    raise CollaborationConflictError("Required pull request approvals are missing.")
+                    raise CollaborationConflictError("Required independent approvals are missing.")
             if protection is not None and protection.require_ci_success:
-                core_repository = discover_repository(storage_path)
-                source_commit = resolve_branch(core_repository, pull_request.source_branch)
                 succeeded = db_session.scalar(
                     select(ExecutionJob.id).where(
                         ExecutionJob.repository_id == repository_id,
@@ -484,16 +507,10 @@ def merge_pull_request(
                 if succeeded is None:
                     raise CollaborationConflictError("A successful required CI execution is missing.")
 
-            core_repository = discover_repository(storage_path)
-            if current_branch(core_repository) != pull_request.target_branch:
-                set_head_symbolic(
-                    core_repository,
-                    f"refs/heads/{pull_request.target_branch}",
-                )
             try:
-                _merge_status, merge_commit_id = merge_branch(
-                    core_repository,
-                    pull_request.source_branch,
+                _merge_status, merge_commit_id = merge_bare(
+                    core_repository, pull_request.target_branch, pull_request.source_branch,
+                    target_commit, source_commit, actor_identity(actor_user_id),
                 )
             except MergeError as exc:
                 raise CollaborationConflictError(str(exc)) from exc
@@ -531,10 +548,14 @@ def upsert_branch_protection(
         raise ValueError("Required approvals must be between 0 and 20.")
     try:
         with transactional_session(factory) as db_session:
-            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id))
+            repository = db_session.scalar(select(Repository).where(Repository.id == repository_id).with_for_update())
             if repository is None:
                 raise RepositoryNotFoundError("Repository not found.")
             _authorize_write(db_session, repository, actor_user_id)
+            if repository.owner_user_id != actor_user_id:
+                manager = db_session.get(OrganizationMembership, (repository.owner_organization_id, actor_user_id)) if repository.owner_organization_id else None
+                if not manager or manager.role not in {"owner", "admin"}:
+                    raise RepositoryPermissionError("Only repository managers can set protection.")
             protection = db_session.scalar(select(BranchProtection).where(
                 BranchProtection.repository_id == repository_id,
                 BranchProtection.branch_name == branch_name,
@@ -555,3 +576,7 @@ def upsert_branch_protection(
         raise
     except SQLAlchemyError as exc:
         raise RepositoryOperationError("Branch protection could not be saved.") from exc
+
+
+def actor_identity(user_id: uuid.UUID) -> CommitIdentity:
+    return CommitIdentity("CommitVerse Hub", f"{user_id}@users.invalid", int(datetime.now(UTC).timestamp()), 0)

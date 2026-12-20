@@ -21,7 +21,10 @@ from commitverse_hub.db.models.organizations import Organization, OrganizationMe
 from commitverse_hub.db.models.repositories import Repository, RepositoryUserPermission
 from commitverse_hub.db.models.users import User, UserProfile
 
+from commitverse_hub.db.models.workspace import Team, TeamMember, Release
+
 __all__ = [
+    "Team", "TeamMember", "Release",
     "AuditEvent",
     "Invitation",
     "Organization",

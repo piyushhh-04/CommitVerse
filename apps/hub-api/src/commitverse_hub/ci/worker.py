@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from commitverse_core.clone import clone_from_local
 from commitverse_core.repository import discover_repository
-from commitverse_core.refs import list_branches
+from commitverse_core.refs import list_branches, resolve_head
+from commitverse_hub.repositories.storage import verified_path
 
 from commitverse_hub.db.models import (
     CIWorkflow,
@@ -91,20 +92,20 @@ def run_pending_jobs(
                 ci_workspace_root = Path(
                     os.environ.get("CI_WORKSPACE_ROOT", str(repository_storage_root))
                 )
-                ci_workspace_root.mkdir(mode=0o777, parents=True, exist_ok=True)
-                ci_workspace_root.chmod(0o777)
+                ci_workspace_root.mkdir(mode=0o700, parents=True, exist_ok=True)
                 with factory() as db:
                     repository = db.get(Repository, job.repository_id)
-                    if repository is None:
+                    if repository is None or repository.archived or repository.lifecycle_state != "ready":
                         raise RuntimeError("Repository metadata not found.")
-                    storage_path = repository_storage_root / f"{repository.storage_key}.git"
+                    storage_path = verified_path(repository_storage_root, repository.storage_key)
                 temporary_root = Path(
                     tempfile.mkdtemp(
                         prefix=".ci-",
                         dir=os.environ.get("CI_WORKSPACE_ROOT", repository_storage_root),
                     )
                 )
-                temporary_root.chmod(0o777)
+                if os.environ.get("CI_WORKSPACE_VOLUME"):
+                    temporary_root.chmod(0o711)
                 workspace = temporary_root / "workspace"
                 source_repository = discover_repository(storage_path)
                 matching_branch = next(
@@ -115,12 +116,16 @@ def run_pending_jobs(
                     ),
                     None,
                 )
+                if matching_branch is None:
+                    raise RuntimeError("Requested revision is no longer a branch tip.")
                 clone_from_local(
                     storage_path,
                     workspace,
                     branch=matching_branch,
                 )
                 cloned = discover_repository(workspace)
+                if resolve_head(cloned) != job.commit_id:
+                    raise RuntimeError("Branch changed while preparing the job.")
                 if cloned.bare:
                     raise RuntimeError("CI clone unexpectedly produced a bare repository.")
                 for current_root, directory_names, file_names in os.walk(workspace):
@@ -139,8 +144,11 @@ def run_pending_jobs(
                 workspace.chmod(0o777)
                 with transactional_session(factory) as db:
                     current = db.get(ExecutionJob, job.id)
-                    if current is not None:
-                        current.status = "running"
+                    if current is None or current.status == "cancelled":
+                        if once:
+                            return
+                        continue
+                    current.status = "running"
 
                 if job.workflow_id is None:
                     raise RuntimeError("No workflow is configured for this execution.")

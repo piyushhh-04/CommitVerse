@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
+from commitverse_hub.auth.limits import RequestLimits
 from commitverse_hub.api.v1.router import router as v1_router
 from commitverse_hub.config import Settings
 from commitverse_hub.db.engine import build_engine
@@ -60,6 +61,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.settings = resolved_settings
+    app.state.limits = RequestLimits()
     app.state.db_engine = None
     app.state.session_factory = None
     app.state.database_engine_factory = engine_factory

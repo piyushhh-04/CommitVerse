@@ -1,3 +1,5 @@
+import { RepositoryCollaborationPanel } from "../components/RepositoryCollaborationPanel";
+import { Publishing } from "../components/WorkspaceTools";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -152,7 +154,9 @@ export function OrganizationRepositoryDetailPage() {
           </p>
         </div>
       </header>
+      <Publishing key={repository.id} repositoryId={repository.id} userId={userId} />
       <RepositoryBrowsePanel repositoryId={repository.id} userId={userId} />
+      <RepositoryCollaborationPanel repositoryId={repository.id} userId={userId} />
       <RepositoryAccessPanel repositoryId={repository.id} userId={userId} />
       <section
         className="repository-form-section"

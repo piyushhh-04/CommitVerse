@@ -1,5 +1,7 @@
 # CommitVerse Core Implementation Roadmap
 
+> Historical design and milestone notes. See the [current implementation and verification record](../engineering/STATUS.md) for shipped behavior and open risks.
+
 ## Status
 
 This roadmap describes the planned sequence and current progress. The Core

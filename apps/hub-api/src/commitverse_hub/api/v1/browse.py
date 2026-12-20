@@ -125,7 +125,11 @@ def _settings(request: Request) -> Settings:
 
 
 def _repository_path(request: Request, storage_key: str):
-    return _settings(request).repository_storage_root / f"{storage_key}.git"
+    from commitverse_hub.repositories.storage import verified_path, RepositoryStorageError
+    try:
+        return verified_path(_settings(request).repository_storage_root, storage_key)
+    except RepositoryStorageError as exc:
+        raise BrowseError("Repository storage is unavailable.") from exc
 
 
 def _browse_error(exc: Exception) -> HubApplicationError:

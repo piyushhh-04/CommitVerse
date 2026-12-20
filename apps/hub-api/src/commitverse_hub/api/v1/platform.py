@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from commitverse_hub.ai.providers import DeterministicLocalProvider, OllamaProvider
 from commitverse_hub.ai.indexing import extract_python_symbols, index_bare_repository
 from commitverse_hub.ai.retrieval import lexical_rank
+from commitverse_hub.api.v1.browse import _repository_path
 from commitverse_hub.api.v1.auth import get_authenticated_user, require_authenticated_csrf
 from commitverse_hub.ci.workflows import (
     WorkflowValidationError,
@@ -139,6 +140,8 @@ def _factory(request: Request) -> sessionmaker[Session]:
 
 def _require_write(factory: sessionmaker[Session], repository_id: uuid.UUID, user_id: uuid.UUID) -> Repository:
     repository = get_repository_for_access(factory, repository_id, user_id)
+    if repository.archived:
+        raise HubApplicationError(409, "archived", "Restore the repository before writing.")
     with factory() as db:
         if repository.owner_user_id == user_id:
             return repository
@@ -170,10 +173,7 @@ def get_repository_index_status(
     factory = _factory(request)
     try:
         repository = get_repository_for_access(factory, repository_id, user.id)
-        storage_path = (
-            request.app.state.settings.repository_storage_root
-            / f"{repository.storage_key}.git"
-        )
+        storage_path = _repository_path(request, repository.storage_key)
         core_repository = discover_repository(storage_path)
         files = index_bare_repository(core_repository)
         return IndexStatusResponse(
@@ -192,7 +192,7 @@ def get_repository_index_status(
         raise HubApplicationError(
             503,
             "repository_index_unavailable",
-            f"Repository index could not be read: {exc}",
+            "Repository index could not be read.",
         ) from exc
 
 
@@ -201,7 +201,7 @@ def create_workflow(repository_id: uuid.UUID, payload: WorkflowCreateRequest, re
     require_authenticated_csrf(request)
     factory = _factory(request)
     try:
-        get_repository_for_access(factory, repository_id, user.id)
+        _require_write(factory, repository_id, user.id)
         if payload.yaml is not None:
             configuration = parse_workflow_yaml(payload.yaml)
         else:
@@ -337,10 +337,11 @@ def create_push_event(repository_id: uuid.UUID, payload: PushEventRequest, reque
     factory = _factory(request)
     try:
         repository = _require_write(factory, repository_id, user.id)
-        storage_path = request.app.state.settings.repository_storage_root / f"{repository.storage_key}.git"
+        storage_path = _repository_path(request, repository.storage_key)
         core_repository = discover_repository(storage_path)
         read_commit(core_repository.objects_dir, payload.commit_id)
-        if not payload.ref_name.startswith("refs/heads/"):
+        from commitverse_core.refs import read_ref
+        if not payload.ref_name.startswith("refs/heads/") or read_ref(core_repository, payload.ref_name) != payload.commit_id:
             raise HubApplicationError(422, "workflow_validation_error", "Push ref must be a local branch ref.")
 
         with transactional_session(factory) as db:
@@ -380,7 +381,7 @@ def create_push_event(repository_id: uuid.UUID, payload: PushEventRequest, reque
     except (RepositoryNotFoundError, RepositoryOperationError) as exc:
         raise HubApplicationError(404 if isinstance(exc, RepositoryNotFoundError) else 503, "platform_unavailable", str(exc)) from exc
     except (OSError, ValueError) as exc:
-        raise HubApplicationError(422, "workflow_validation_error", f"Invalid pushed commit: {exc}") from exc
+        raise HubApplicationError(422, "workflow_validation_error", "Invalid pushed commit.") from exc
 
 
 @router.post("/{repository_id}/executions/{execution_id}/cancel", response_model=ExecutionResponse)
@@ -422,7 +423,7 @@ def create_execution(repository_id: uuid.UUID, payload: ExecutionCreateRequest, 
     require_authenticated_csrf(request)
     factory = _factory(request)
     try:
-        get_repository_for_access(factory, repository_id, user.id)
+        _require_write(factory, repository_id, user.id)
         with transactional_session(factory) as db:
             if payload.workflow_id is not None:
                 workflow = db.get(CIWorkflow, payload.workflow_id)
@@ -458,7 +459,7 @@ def create_ai_task(repository_id: uuid.UUID, payload: AITaskCreateRequest, reque
     require_authenticated_csrf(request)
     factory = _factory(request)
     try:
-        get_repository_for_access(factory, repository_id, user.id)
+        _require_write(factory, repository_id, user.id)
         provider: DeterministicLocalProvider | OllamaProvider
         if payload.provider == "ollama":
             provider = OllamaProvider()
@@ -468,12 +469,12 @@ def create_ai_task(repository_id: uuid.UUID, payload: AITaskCreateRequest, reque
             repository = db.get(Repository, repository_id)
             if repository is None:
                 raise RepositoryNotFoundError("Repository not found.")
-            storage_path = request.app.state.settings.repository_storage_root / f"{repository.storage_key}.git"
+            storage_path = _repository_path(request, repository.storage_key)
         try:
             core_repository = discover_repository(storage_path)
             repository_files = index_bare_repository(core_repository)
-        except Exception:
-            repository_files = {}
+        except Exception as exc:
+            raise HubApplicationError(503, "index_unavailable", "Repository analysis unavailable.") from exc
         references = lexical_rank(repository_files, payload.query)
         try:
             output = provider.analyze(repository_files, {"query": payload.query})
@@ -481,7 +482,7 @@ def create_ai_task(repository_id: uuid.UUID, payload: AITaskCreateRequest, reque
             raise HubApplicationError(
                 503,
                 "ai_provider_unavailable",
-                str(exc),
+                "The analysis provider is unavailable.",
             ) from exc
         if payload.provider == "deterministic":
             output["references"] = references

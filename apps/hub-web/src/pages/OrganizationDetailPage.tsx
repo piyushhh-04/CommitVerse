@@ -1,3 +1,4 @@
+import { Teams } from "../components/WorkspaceTools";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -308,6 +309,13 @@ export function OrganizationDetailPage() {
           onSubmit={(values) => updateMutation.mutate(values)}
         />
       </section>
+      <Teams
+        key={organizationId}
+        organizationId={organizationId}
+        manage={canManage}
+        userId={userId}
+        members={membersQuery.data?.items.map((m) => m.user_id) ?? []}
+      />
       <section className="repository-form-section" aria-labelledby="organization-members-title">
         <div className="repository-section-heading">
           <h2 id="organization-members-title">Members</h2>

@@ -433,7 +433,19 @@ def resolve_branch(repository: Repository, branch_name: str) -> str:
 
 def list_branches(repository: Repository) -> tuple[Branch, ...]:
     """List and validate loose local branches in deterministic name order."""
-    root = repository.git_dir / "refs" / "heads"
+    return _list_refs(repository, "heads")
+
+
+def list_tags(repository: Repository) -> tuple[Branch, ...]:
+    """List lightweight tags that point directly to commits."""
+    return _list_refs(repository, "tags")
+
+
+def _list_refs(repository: Repository, namespace: str) -> tuple[Branch, ...]:
+    prefix = f"refs/{namespace}/"
+    if (repository.git_dir / "refs").is_symlink():
+        raise ReferenceError("unsafe reference directory")
+    root = repository.git_dir / "refs" / namespace
     try:
         metadata = root.lstat()
     except OSError as error:
@@ -468,6 +480,6 @@ def list_branches(repository: Repository) -> tuple[Branch, ...]:
                     f"does not name a valid commit: {error}"
                 ) from error
             branches.append(
-                Branch(ref_name.removeprefix("refs/heads/"), object_id)
+                Branch(ref_name.removeprefix(prefix), object_id)
             )
     return tuple(sorted(branches, key=lambda branch: branch.name.encode("utf-8")))

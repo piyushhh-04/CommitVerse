@@ -118,8 +118,7 @@ metadata lifecycle routes plus manager-controlled direct permission grants;
 bounded tree/blob/history browsing is implemented for authorized users, with
 validated local branch/tag selection, reachable commit details, and bounded
 first-parent diffs. Ready public repositories can be browsed anonymously in
-read-only mode by repository ID; public discovery and repository owner/name
-metadata are not exposed. Organization and repository invitation web
+read-only mode by repository ID. Signed-in search includes public repositories. Organization and repository invitation web
 workflows support manual token sharing and authenticated acceptance. Network
 Git and advanced diff operations are not implemented.
 
@@ -131,8 +130,27 @@ documented in [`../hub/architecture.md`](../hub/architecture.md), with schema,
 security, and roadmap details in the linked Hub documents. These documents
 distinguish the working local API from unimplemented product scope.
 
-AI is a future product capability. It has no implemented data access model,
-repository API, or runtime integration in the current codebase.
+Local analysis uses a bounded text index, a deterministic provider and an optional
+local Ollama adapter. A hosted AI assistant remains outside the local product.
+
+### Publishing boundary
+
+The workspace endpoints authorize a user, lock the repository row and call
+`repositories/publishing.py`. Core creates immutable objects and atomically
+compares the previous branch tip before publishing a README commit. Branch and
+lightweight tag creation require an absent destination. A release records the tag
+and its commit ID at publication. Bare PR merges target the named branch without
+switching HEAD. Historical review records without a source commit cannot satisfy
+protected approvals. Team membership is roster-only, with composite foreign keys
+to the team and organization membership. Access continues to depend on explicit
+repository grants or organization management rights.
+
+A database rollback cannot undo ref publication. On an interrupted write, inspect
+the current ref, history and audit event first. Reload before retrying. A stale
+edit or duplicate tag fails closed. For an open PR whose tip already landed,
+verify the source and target have not advanced before retrying the merge. The
+ancestor check permits completion without a duplicate merge commit. Preserve
+unreachable objects for inspection. See [recovery](../DEVELOPMENT.md).
 
 ## Storage separation
 
@@ -210,29 +228,8 @@ Known limitations include:
 - no complete Git ignore/status/diff compatibility
 - tracked file content is buffered in memory for status/diff operations
 
-## Future capabilities
+## Further work
 
-Planned work beyond the implemented Core and Hub API scopes includes:
-
-- broader effective repository authorization policies
-- public repository discovery and external email delivery for invitations
-- advanced diff browsing and broader
-  collaboration interfaces
-- AI-assisted developer workflows and repository analysis
-- richer Git compatibility and advanced VCS operations
-
-These are future capabilities and are not implemented in the current repository.
-
-## Summary
-
-CommitVerse Core is currently a Git-like version-control engine with a working
-object database, Git index, tree and staging logic, commit/ref handling, history
-traversal, read-only status/diff, and a CLI. Hub's authenticated web foundation
-and personal repository workflows are implemented; supported organization
-metadata, membership, and owner/admin repository-management flows are also
-implemented. Organization and repository invitation web workflows are
-implemented with manually shared tokens. Bounded public and authenticated
-repository browsing is implemented; public discovery, external email delivery,
-broader organization collaboration, advanced repository browsing, and AI
-remain future scope. The Core does not claim full Git compatibility and
-intentionally keeps its scope bounded to the implemented Milestones 1–4.
+External invitation email, general-purpose web file editing, network Git,
+distributed locking and deployment remain outside the verified workflow.
+See the [current evidence matrix](../engineering/STATUS.md).

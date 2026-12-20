@@ -80,6 +80,7 @@ class Repository(TimestampMixin, Base):
     lifecycle_state: Mapped[str] = mapped_column(
         String(16), nullable=False, default="provisioning", server_default="provisioning"
     )
+    archived: Mapped[bool] = mapped_column(server_default=text("false"))
     description: Mapped[str | None] = mapped_column(String(1000))
     owner_user: Mapped["User | None"] = relationship(
         foreign_keys=[owner_user_id], back_populates="owned_repositories"

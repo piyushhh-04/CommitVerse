@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -147,7 +148,9 @@ describe("RepositoryBrowsePanel", () => {
     const user = userEvent.setup();
     render(
       <QueryClientProvider client={queryClient}>
-        <RepositoryBrowsePanel repositoryId="repo-1" userId="user-1" />
+        <MemoryRouter>
+          <RepositoryBrowsePanel repositoryId="repo-1" userId="user-1" />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
 

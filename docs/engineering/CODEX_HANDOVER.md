@@ -1,5 +1,7 @@
 # CommitVerse Codex Handover
 
+> Historical design and milestone notes. See the [current implementation and verification record](STATUS.md) for shipped behavior and open risks.
+
 Date: 2026-11-18
 
 ## Current repository state

@@ -1,5 +1,7 @@
 # CommitVerse Hub Security Architecture
 
+> Historical design and milestone notes. See the [current implementation and verification record](../engineering/STATUS.md) for shipped behavior and open risks.
+
 ## Status and threat model
 
 This document records the approved security architecture and distinguishes

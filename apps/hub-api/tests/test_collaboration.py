@@ -253,3 +253,85 @@ def test_repository_search_activity_and_index_status(collaboration_client):
     )
     assert index_status.status_code == 200
     assert index_status.json()["repository_id"] == repository_id
+
+
+def test_publishing_and_merge(collaboration_client):
+    client, _, _, me, csrf = collaboration_client
+    client.headers.update(_headers(csrf))
+    repo = client.post("/api/v1/repositories", json={"name": "editor", "visibility": "private"}).json()
+    path = "/api/v1/repositories/" + repo["id"]
+    workspace = path + "/workspace"
+
+    def edit(kind, status=200, **fields):
+        response = client.post(workspace, json=dict(kind=kind, **fields))
+        assert response.status_code == status, response.text
+        return response.json()
+
+    initial = edit("readme", branch="main", content="# 世界", expected=None)["commit_id"]
+    edit("readme", 409, branch="main", content="stale", expected=None)
+    edit("tag", 422, name="../bad", source="main")
+    edit("branch", name="docs", source="main")
+    tip = edit("readme", branch="docs", content="new", expected=initial)["commit_id"]
+    prs = path + "/pull-requests"
+    pr = client.post(prs, json=dict(title="Improve", source_branch="docs", target_branch="main"))
+    assert pr.status_code == 201, pr.text
+    url = prs + "/" + pr.json()["id"]
+    assert client.post(url + "/reviews", json={"state": "approved"}).status_code == 201
+    assert client.get(url + "/reviews").json()[0]["reviewer_user_id"] == str(me)
+    protect = path + "/branches/main/protection"
+    assert client.put(protect, json=dict(required_approvals=1, require_pull_request=True,
+                                         require_ci_success=False)).status_code == 200
+    assert client.post(url + "/merge").status_code == 409
+    edit("readme", 409, branch="main", content="bypass", expected=initial)
+    assert client.put(protect, json=dict(required_approvals=0, require_pull_request=True,
+                                         require_ci_success=False)).status_code == 200
+    result = client.post(url + "/merge")
+    assert result.status_code == 200, result.text
+    assert result.json()["merge_commit_id"] == tip
+    edit("tag", name="v1", source="main")
+    edit("release", tag="v1", notes="First build")
+    edit("release", 409, tag="v1", notes="Duplicate")
+    assert client.get(workspace).json()["releases"][0]["commit_id"] == tip
+    edit("archive", archived=True)
+    edit("tag", 409, name="v2", source="main")
+    assert client.post(path + "/issues", json={"title": "blocked"}).status_code == 409
+    assert client.get(path + "/blob?path=README.md").json()["content"] == "new"
+    edit("archive", archived=False)
+    assert client.get(workspace).json()["writable"]
+
+
+def test_team_scope_and_search(collaboration_client):
+    from commitverse_hub.db.models import OrganizationMembership, RepositoryUserPermission
+    client, settings, factory, me, csrf = collaboration_client
+    client.headers.update(_headers(csrf))
+    root = "/api/v1/organizations"
+    org = client.post(root, json={"name": "Builders", "slug": "builders"}).json()["id"]
+    teams = f"{root}/{org}/teams"
+    assert client.post(teams, json=dict(name="ops", action="create")).status_code == 200
+    assert client.post(teams, json=dict(name="ops", action="add", user_id=str(me))).status_code == 200
+    assert client.get(teams).json() == {"ops": [str(me)]}
+    repo = client.post(f"{root}/{org}/repositories", json=dict(name="hidden", visibility="private")).json()["id"]
+    other = uuid.uuid4()
+    with factory.begin() as db:
+        db.add(User(id=other, normalized_email="member@example.test", password_hash="test-only"))
+        db.flush()
+        db.add(OrganizationMembership(organization_id=uuid.UUID(org), user_id=other, role="member"))
+        _, token = create_session_record(db, other, lifetime=timedelta(hours=1))
+    client.cookies.set(settings.auth_cookie.name, token)
+    client.headers.update(_headers(generate_csrf_token(token)))
+    assert client.post(teams, json=dict(name="ops", action="delete")).status_code == 403
+    assert client.get("/api/v1/repositories/search?query=hidden").json()["total"] == 0
+    path = f"/api/v1/repositories/{repo}"
+    assert client.get(path + "/workspace").status_code == 404
+    with factory.begin() as db:
+        db.add(RepositoryUserPermission(repository_id=uuid.UUID(repo), user_id=other, granted_by=me, role="reader"))
+    assert not client.get(path + "/workspace").json()["writable"]
+    assert client.post(path + "/workspace", json=dict(kind="archive", archived=True)).status_code == 403
+    assert client.post(path + "/executions", json=dict(commit_id="a"*40)).status_code == 403
+
+
+def test_diff_separates_changes_without_final_newlines():
+    from commitverse_hub.repositories.browse import _unified_patch
+    patch = _unified_patch("README.md", b"old", b"new")
+    assert "\n-old\n" in patch and "\n+new\n" in patch
+    assert patch.count("No newline at end of file") == 2

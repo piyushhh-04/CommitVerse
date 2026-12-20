@@ -170,3 +170,13 @@ def _path_exists(path: Path) -> bool:
     except OSError as exc:
         raise RepositoryStorageError("Repository storage path cannot be inspected.") from exc
     return True
+
+
+def verified_path(storage_root: Path, storage_key: str) -> Path:
+    """Resolve only an existing bare repository under the configured root."""
+    root = _prepare_storage_root(storage_root, create=False)
+    if root is None:
+        raise RepositoryStorageError("Repository storage unavailable.")
+    path = _repository_path(root, storage_key)
+    _verify_bare_repository(path)
+    return path

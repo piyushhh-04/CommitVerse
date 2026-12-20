@@ -261,6 +261,7 @@ def register_account(
 ) -> AuthUserResponse:
     """Register a new account and issue a secure opaque browser session."""
     _require_origin(request)
+    request.app.state.limits.check(request, "authentication", 20)
     factory = _session_factory(request)
     normalized_email = payload.email
     username = _normalize_username(payload.username)
@@ -348,6 +349,7 @@ def login_account(
 ) -> AuthUserResponse:
     """Authenticate a user and issue a secure cookie-backed session."""
     _require_origin(request)
+    request.app.state.limits.check(request, "authentication", 20)
     existing_session = request.cookies.get(_cookie_settings(request).name)
     if existing_session and _has_active_session(request, existing_session):
         _require_origin(request, require_csrf_for_session=existing_session)

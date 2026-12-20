@@ -430,6 +430,7 @@ def create_invitation_route(
     user: User = Depends(get_authenticated_user),
 ) -> InvitationCreateResponse:
     require_authenticated_csrf(request)
+    request.app.state.limits.check(request, "invitations", 30)
     factory = _session_factory(request)
     try:
         issued = create_organization_invitation(

@@ -48,3 +48,11 @@ removes positional animation while retaining brief opacity and color feedback.
 The landing page describes the implemented local Core and Hub capabilities only. It
 does not imply hosted deployment, external CI, network Git transport, or a hosted AI
 assistant. Product boundaries are maintained in [PRODUCT.md](PRODUCT.md).
+
+## Repository interaction
+
+Publishing, team rosters and discussions use native disclosures with visible text
+labels. Keep feedback next to its form. Preserve the selected ref, directory,
+file and commit in URL query parameters. Wrap metadata and let preformatted
+file content scroll within a zero-minimum grid column. The browser integration
+suite can capture local visuals with CV_VISUAL set to an output directory.

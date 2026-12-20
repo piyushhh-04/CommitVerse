@@ -17,6 +17,7 @@ from commitverse_hub.db import models
 from commitverse_hub.db.base import Base
 
 _EXPECTED_TABLES = {
+    "teams", "team_memberships", "releases",
     "users",
     "user_profiles",
     "organizations",
@@ -293,7 +294,7 @@ def test_migration_upgrade_downgrade_upgrade_and_autogenerate_match(
         assert set(inspector.get_table_names()) == _EXPECTED_TABLES | {"alembic_version"}
 
         migration_context = MigrationContext.configure(connection)
-        assert migration_context.get_current_revision() == "c3f7a9e5b214"
+        assert migration_context.get_current_revision() == "d49bc51032ef"
         from alembic.autogenerate import compare_metadata
 
         assert compare_metadata(migration_context, Base.metadata) == []
@@ -421,7 +422,7 @@ def test_repository_deleted_state_migration_backfills_only_exact_tombstones(
         ).one()
         assert reupgraded_row == ("deleting", "non-standard-deleted-slug")
         assert MigrationContext.configure(connection).get_current_revision() == (
-            "c3f7a9e5b214"
+            "d49bc51032ef"
         )
 
     engine.dispose()
@@ -432,8 +433,9 @@ def test_migration_revision_chain_is_current_and_explicit() -> None:
     script = ScriptDirectory.from_config(Config(str(package_root / "alembic.ini")))
     revisions = {revision.revision: revision for revision in script.walk_revisions()}
 
-    assert set(revisions) == {"40037b3edad7", "a7d4d1d1f7ed", "b6e2c4d8f901", "c3f7a9e5b214"}
+    assert set(revisions) == {"40037b3edad7", "a7d4d1d1f7ed", "b6e2c4d8f901", "c3f7a9e5b214", "d49bc51032ef"}
     assert revisions["40037b3edad7"].down_revision is None
     assert revisions["a7d4d1d1f7ed"].down_revision == "40037b3edad7"
     assert revisions["b6e2c4d8f901"].down_revision == "a7d4d1d1f7ed"
     assert revisions["c3f7a9e5b214"].down_revision == "b6e2c4d8f901"
+    assert revisions["d49bc51032ef"].down_revision == "c3f7a9e5b214"

@@ -367,3 +367,21 @@ def test_checkout_failure_restores_symlink_target(tmp_path, monkeypatch):
     assert (repository.root / "link").is_symlink()
     assert os.readlink(repository.root / "link") == "target"
     assert (repository.root / "target").read_text() == "target\n"
+
+
+@pytest.mark.parametrize("name, mode, content", [
+    (b".GiT", "100644", b"invalid"),
+    (b"link", "120000", b"../outside"),
+    (b"link", "120000", b".git/config"),
+])
+def test_checkout_rejects_unsafe_targets(tmp_path, name, mode, content):
+    repository = _repository(tmp_path)
+    first = _commit(repository, "safe", "initial")
+    blob = write_object(repository.objects_dir, "blob", content)
+    tree = write_object(repository.objects_dir, "tree", serialize_tree([TreeEntry(mode, name, blob)]))
+    identity = CommitIdentity("Test", "test@example.test", 1700000000, 0)
+    unsafe = write_commit(repository.objects_dir, Commit(tree, (first,), identity, identity, b"unsafe"))
+    with pytest.raises(CheckoutError, match="unsafe"):
+        checkout_revision(repository, unsafe)
+    assert resolve_head(repository) == first
+    assert (repository.root / "file").read_text() == "safe"

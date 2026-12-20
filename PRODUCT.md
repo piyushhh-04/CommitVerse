@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Developers use CommitVerse Core for local version-control workflows. Local users of CommitVerse Hub manage accounts, repository and organization metadata, memberships, and supported read-only repository browsing. The exact audience segment and team size are not specified.
+Developers use CommitVerse Core for local version-control workflows. Local users of CommitVerse Hub manage accounts, repository and organization metadata, memberships, team rosters, releases and repository collaboration. The exact audience segment and team size are not specified.
 
 ## Product Purpose
 
@@ -24,16 +24,16 @@ Core is used through local Python workflows and the `cv` CLI. Hub is a local Fas
 
 ## Capabilities and Constraints
 
-- Core supports local object, tree, index, staging, commit, refs, history, status, diff, checkout, basic merge, and selected local filesystem transport operations.
-- Hub supports account sessions, personal and organization repository metadata, memberships, invitations, authorized read-only browsing, issue and pull-request workflows, reviews, and branch protection.
+- Core supports local object, tree, index, staging, commit, refs, lightweight tags, history, status, diff, checkout, basic merge, and selected local filesystem transport operations.
+- Hub supports account sessions, personal and organization repository metadata, memberships, invitations, authorized read-only browsing, issue and pull-request workflows, reviews, branch protection, archive and restore, branch and tag creation, README commits and releases.
 - Local workflow execution and deterministic repository analysis are exposed through separate APIs. They are not an external CI service or hosted assistant.
-- Full Git compatibility, network Git transport, packfiles, conflict resolution, repository writes through Hub, advanced collaboration beyond the listed workflows, and CommitVerse AI are not implemented.
+- Full Git compatibility, network Git transport, packfiles, conflict resolution, arbitrary file editing through Hub, advanced collaboration beyond the listed workflows, and CommitVerse AI are not implemented.
 - Hub's filesystem lifecycle uses process-local coordination and is not ready for hosted or multi-worker deployment. A compliant hosting path remains unresolved.
 - Preserve the project's strict zero-cost policy. Do not incur charges or introduce paid services or assets.
 
 ## Brand Commitments
 
-The CommitVerse name and the identity constraints in `COMMITVERSE_DESIGN_MASTER_PROMPT.md` are binding. Keep the existing font assets and shared token system; record the implemented visual system in `DESIGN.md`.
+Use the CommitVerse name and the visual system in [DESIGN.md](DESIGN.md). Keep the existing font assets and shared token system; record the implemented visual system in `DESIGN.md`.
 
 ## Evidence on Hand
 

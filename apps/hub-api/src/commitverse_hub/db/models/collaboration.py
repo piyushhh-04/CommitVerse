@@ -208,9 +208,12 @@ class PullRequest(Base, TimestampMixin):
 
 
 class PullRequestReview(Base, TimestampMixin):
+    source_commit: Mapped[str | None] = mapped_column(String(40))
+
     __tablename__ = "pull_request_reviews"
     __table_args__ = (
         CheckConstraint("state IN ('pending', 'approved', 'changes_requested', 'dismissed')", name="review_state"),
+        Index("ix_review_timeline", "pull_request_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)

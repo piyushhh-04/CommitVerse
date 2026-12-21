@@ -1,3 +1,4 @@
+import { RepositoryNav } from "../components/RepositoryNav";
 import { Publishing } from "../components/WorkspaceTools";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -206,9 +207,10 @@ export function RepositoryDetailPage() {
 
       <p className="repository-visibility-note">
         Ready public repositories allow anonymous read-only API access. Browsing in the Hub web app
-        requires sign-in; private repositories remain protected.
+        requires sign-in for private repositories.
       </p>
 
+      <RepositoryNav settingsId="repository-settings-title" />
       <Publishing key={repository.id} repositoryId={repository.id} userId={userId} />
       <RepositoryBrowsePanel repositoryId={repository.id} userId={userId} />
       {repository.visibility === "public" ? (

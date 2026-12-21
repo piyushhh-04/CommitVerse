@@ -64,7 +64,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.colorScheme = resolvedTheme;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", resolvedTheme === "dark" ? "#161715" : "#f7f6f2");
+      ?.setAttribute("content", resolvedTheme === "dark" ? "#0f0b1f" : "#f3f1ff");
 
     try {
       window.localStorage.setItem(STORAGE_KEY, preference);
@@ -131,7 +131,7 @@ export function ThemeToggle() {
         Color theme
       </legend>
       {options.map((option) => (
-        <label className="theme-option" key={option.value}>
+        <label className="theme-option" title={option.label} key={option.value}>
           <input
             type="radio"
             name="commitverse-theme"

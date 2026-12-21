@@ -1,3 +1,4 @@
+import { RepositoryNav } from "../components/RepositoryNav";
 import { RepositoryCollaborationPanel } from "../components/RepositoryCollaborationPanel";
 import { Publishing } from "../components/WorkspaceTools";
 import { useEffect, useRef, useState } from "react";
@@ -150,10 +151,11 @@ export function OrganizationRepositoryDetailPage() {
             {repository.name}
           </h1>
           <p className="repository-page-intro">
-            Metadata and lifecycle settings for this organization-owned Core repository.
+            {repository.description || "Organization repository"}
           </p>
         </div>
       </header>
+      <RepositoryNav settingsId="organization-repository-settings-title" />
       <Publishing key={repository.id} repositoryId={repository.id} userId={userId} />
       <RepositoryBrowsePanel repositoryId={repository.id} userId={userId} />
       <RepositoryCollaborationPanel repositoryId={repository.id} userId={userId} />

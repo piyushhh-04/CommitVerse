@@ -341,3 +341,51 @@ test("desktop application navigation remains visible and does not steal focus", 
   await expect(repositoriesLink).toBeFocused();
   await expect(page.getByRole("heading", { name: "Repositories", exact: true })).not.toBeFocused();
 });
+
+test("quick switch filters projects and returns focus on Escape", async ({ page }) => {
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({
+      json: authenticatedUser,
+      headers: { "X-CSRF-Token": "browser-csrf" },
+    }),
+  );
+  await installEmptyOrganizations(page);
+  await page.route("**/api/v1/repositories?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "quick-project",
+            name: "Alpine guide",
+            description: "",
+            visibility: "private",
+            created_at: "2026-11-15T10:00:00Z",
+            updated_at: "2026-11-15T10:00:00Z",
+          },
+        ],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      },
+    }),
+  );
+  await page.goto("/app");
+  const menu = page.locator(".app-menu-toggle");
+  await expect(page.getByRole("heading", { name: "Welcome, Browser Developer" })).toBeVisible();
+  const compact = await menu.isVisible();
+  if (compact) {
+    await expect(page.locator(".app-navigation")).toBeHidden();
+    await menu.click();
+  }
+  const trigger = page.getByRole("button", { name: "Quick switch" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Quick switch" });
+  await dialog.getByLabel("Filter destinations").fill("alpine");
+  await expect(dialog.getByRole("link", { name: /Alpine guide/ })).toHaveAttribute(
+    "href",
+    "/app/repositories/quick-project",
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(compact ? menu : trigger).toBeFocused();
+});

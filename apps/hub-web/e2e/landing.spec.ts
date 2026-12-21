@@ -115,3 +115,25 @@ test("reduced-motion preference keeps the hero entrance free of movement", async
   expect(animation.duration).toBeLessThanOrEqual(0.12);
   expect(animation.transform).toBe("none");
 });
+
+test("the graph explains references and the Core walkthrough updates its example", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const graph = page.getByRole("group", { name: "Explore a sample commit history" });
+  const feature = graph.getByRole("button", { name: /feature/ });
+  await feature.click();
+  await expect(feature).toHaveAttribute("aria-expanded", "true");
+  await expect(graph.getByText(/A feature branch keeps changes separate/)).toBeVisible();
+  await expect(page.locator(".history-caption")).toContainText("cv branch feature");
+  await page.keyboard.press("Escape");
+  await expect(feature).toHaveAttribute("aria-expanded", "false");
+  const commit = page.getByRole("button", { name: /03.*Commit/ });
+  await commit.click();
+  await expect(commit).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".example-window pre")).toContainText(
+    'cv commit -m "Add project guide"',
+  );
+  await page.getByRole("button", { name: /04.*Ref/ }).click();
+  await expect(page.locator(".example-window samp")).toContainText("v1.0 → commit");
+});

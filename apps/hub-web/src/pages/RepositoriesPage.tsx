@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon";
 import { Pages } from "../components/WorkspaceTools";
 import { protectedQueryKey } from "../app/protectedQueryCache";
 import { useState } from "react";
@@ -34,6 +35,7 @@ function RepositoryListError({ error, onRetry }: { error: ApiError; onRetry: () 
 export function RepositoriesPage() {
   const auth = useAuth();
   const userId = auth.status === "authenticated" ? auth.user.id : "";
+  const [expandedActivity, setExpandedActivity] = useState(false);
   const [offset, setOffset] = useState(0);
   const [searchOffset, setSearchOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
@@ -63,7 +65,7 @@ export function RepositoriesPage() {
             Repositories
           </h1>
           <p className="repository-page-intro">
-            A considered home for the repositories you manage.
+            Browse your projects, search shared code and manage access.
           </p>
         </div>
         <div className="repository-header-actions">
@@ -85,14 +87,17 @@ export function RepositoriesPage() {
         </span>
         <p>
           Ready public repositories allow anonymous read-only API access. Browsing in the Hub web
-          app requires sign-in; private repositories remain protected.
+          app requires sign-in for private repositories.
         </p>
       </aside>
       <section className="repository-form-section" aria-labelledby="repository-discovery-title">
         <div className="repository-section-heading">
-          <h2 id="repository-discovery-title">Search repositories</h2>
+          <h2 id="repository-discovery-title">
+            <Icon name="search" size={21} />
+            Search repositories
+          </h2>
         </div>
-        <label>
+        <label className="repository-field">
           Repository name or description
           <input
             value={searchQuery}
@@ -100,6 +105,7 @@ export function RepositoriesPage() {
               setSearchOffset(0);
               setSearchQuery(event.target.value);
             }}
+            type="search"
             placeholder="Search repositories"
           />
         </label>
@@ -134,24 +140,6 @@ export function RepositoriesPage() {
           count={searchQueryResult.data?.items.length ?? 0}
         />
       </section>
-      {activityQuery.data?.length ? (
-        <section className="repository-form-section" aria-labelledby="activity-title">
-          <div className="repository-section-heading">
-            <h2 id="activity-title">Your repository actions</h2>
-          </div>
-          <ul className="repository-list" aria-label="Repository activity">
-            {activityQuery.data.map((event) => (
-              <li key={event.id}>
-                <strong>{event.action}</strong>
-                <p>
-                  {event.target_type} · {event.target_id}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       {repositoriesQuery.isPending ? (
         <p className="repository-state" role="status" aria-live="polite">
           Loading repositories…
@@ -269,6 +257,51 @@ export function RepositoriesPage() {
               Next
             </button>
           </nav>
+        </section>
+      ) : null}
+      {activityQuery.data?.length ? (
+        <section className="repository-form-section" aria-labelledby="activity-title">
+          <div className="repository-section-heading">
+            <h2 id="activity-title">Recent activity</h2>
+          </div>
+          <ol className="activity-feed" aria-label="Repository activity">
+            {activityQuery.data.slice(0, expandedActivity ? undefined : 4).map((event) => {
+              const project =
+                event.target_type === "repository"
+                  ? list?.items.find((item) => item.id === event.target_id)
+                  : undefined;
+              return (
+                <li key={event.id}>
+                  <Icon name="branch" />
+                  <div>
+                    <strong>
+                      {event.action.replace(/^repository\./, "").replace(/[._]/g, " ")}
+                    </strong>
+                    {project ? (
+                      <Link to={"/app/repositories/" + project.id}>{project.name}</Link>
+                    ) : (
+                      <code>
+                        {event.target_type} · {event.target_id}
+                      </code>
+                    )}
+                  </div>
+                  <time dateTime={event.occurred_at}>
+                    {formatRepositoryDate(event.occurred_at)}
+                  </time>
+                </li>
+              );
+            })}
+          </ol>
+          {activityQuery.data.length > 4 && (
+            <button
+              type="button"
+              className="repository-secondary-action"
+              aria-expanded={expandedActivity}
+              onClick={() => setExpandedActivity(!expandedActivity)}
+            >
+              {expandedActivity ? "Show less" : "Show more activity"}
+            </button>
+          )}
         </section>
       ) : null}
     </main>

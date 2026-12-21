@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Icon } from "./Icon";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { protectedQueryKey } from "../app/protectedQueryCache";
@@ -11,6 +13,36 @@ import {
   getRepositoryTree,
   type RepositoryTreeEntry,
 } from "../api/browse";
+
+function FilePreview({ content }: { content: string }) {
+  const [wrap, setWrap] = useState(false);
+  const [status, setStatus] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(content);
+      setStatus("Copied");
+    } catch {
+      setStatus("Select the file text to copy it manually.");
+    }
+  }
+  return (
+    <>
+      <div className="file-controls">
+        <button type="button" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
+          Wrap lines
+        </button>
+        <button type="button" onClick={() => void copy()}>
+          <Icon name={status === "Copied" ? "check" : "copy"} size={15} />
+          Copy file
+        </button>
+        <span role="status">{status}</span>
+      </div>
+      <pre tabIndex={0} className={"repository-file-content" + (wrap ? " wrap-code" : "")}>
+        <code>{content}</code>
+      </pre>
+    </>
+  );
+}
 
 function asApiError(error: unknown): ApiError {
   return error instanceof ApiError
@@ -143,6 +175,17 @@ export function RepositoryBrowsePanel({
         <p className="repository-state" role="status">
           Loading branches and tags…
         </p>
+      ) : refsQuery.isError && !treeError ? (
+        <div role="alert" className="repository-form-error">
+          <p>Branches and tags could not be loaded.</p>
+          <button
+            type="button"
+            className="repository-secondary-action"
+            onClick={() => void refsQuery.refetch()}
+          >
+            Retry branches and tags
+          </button>
+        </div>
       ) : null}
       {treeQuery.isPending ? (
         <p className="repository-state" role="status">
@@ -219,9 +262,10 @@ export function RepositoryBrowsePanel({
           {blobQuery.data?.is_binary ? (
             <p className="repository-state">This binary file is not rendered in the browser.</p>
           ) : blobQuery.data ? (
-            <pre className="repository-file-content">
-              <code>{blobQuery.data.content}</code>
-            </pre>
+            <FilePreview
+              key={selectedRef + ":" + selectedFile}
+              content={blobQuery.data.content ?? ""}
+            />
           ) : null}
         </section>
       ) : null}
@@ -258,6 +302,8 @@ export function RepositoryBrowsePanel({
               </li>
             ))}
           </ol>
+        ) : commitsQuery.data ? (
+          <p className="history-empty">No commits on this ref yet.</p>
         ) : null}
       </section>
       {commitQuery.data ? (
@@ -310,7 +356,22 @@ export function RepositoryBrowsePanel({
                     <p className="repository-state">Binary file changed.</p>
                   ) : file.patch ? (
                     <pre className="repository-file-content">
-                      <code>{file.patch}</code>
+                      <code>
+                        {file.patch.split(/(?<=\n)/).map((line, index) => {
+                          const tone = line.startsWith("@@")
+                            ? "hunk"
+                            : line.startsWith("+")
+                              ? "addition"
+                              : line.startsWith("-")
+                                ? "deletion"
+                                : "";
+                          return (
+                            <span key={index} className={tone}>
+                              {line}
+                            </span>
+                          );
+                        })}
+                      </code>
                     </pre>
                   ) : null}
                 </li>

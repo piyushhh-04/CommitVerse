@@ -1,4 +1,7 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { Navbar } from "../components/Controls";
+import { Icon } from "../components/Icon";
+import { QuickSwitch } from "../components/QuickSwitch";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { ThemeToggle } from "../theme/ThemeProvider";
@@ -46,6 +49,28 @@ export function AuthenticatedShell() {
     if (heading?.getAttribute("aria-busy") !== "true") heading?.focus();
   }, [location.pathname, location.state]);
 
+  const [switchPath, setSwitchPath] = useState<string | null>(null);
+  function showSwitcher() {
+    if (isNavigationOpen) menuButtonRef.current?.focus();
+    setOpenPath(null);
+    setSwitchPath(location.key);
+  }
+  useEffect(() => {
+    function keyboard(event: KeyboardEvent) {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "k" &&
+        !event.defaultPrevented
+      ) {
+        event.preventDefault();
+        if (!document.querySelector("dialog[open]")) showSwitcher();
+      }
+    }
+    document.addEventListener("keydown", keyboard);
+    return () => document.removeEventListener("keydown", keyboard);
+  });
+  if (switchPath !== null && switchPath !== location.key) setSwitchPath(null);
+
   if (auth.status !== "authenticated") return null;
 
   async function handleLogout() {
@@ -88,12 +113,10 @@ export function AuthenticatedShell() {
       <a className="skip-link" href="#app-main">
         Skip to content
       </a>
-      <header className="app-header">
+      <Navbar className="app-header">
         <div className="app-header-inner">
           <Link className="brand app-brand" to="/app" aria-label="CommitVerse Hub dashboard">
-            <span className="brand-mark" aria-hidden="true">
-              C
-            </span>
+            <span className="brand-mark" aria-hidden="true" />
             <span>CommitVerse</span>
             <span className="app-brand-suffix">HUB</span>
           </Link>
@@ -125,30 +148,43 @@ export function AuthenticatedShell() {
             aria-label="Application navigation"
           >
             <div className="app-navigation-links">
+              <span className="nav-title">Workspace</span>
               <NavLink to="/app" end onClick={(event) => closeNavigation("/app", event)}>
-                Dashboard
+                <Icon name="grid" /> Dashboard
               </NavLink>
               <NavLink
                 to="/app/repositories"
                 onClick={(event) => closeNavigation("/app/repositories", event)}
               >
-                Repositories
+                <Icon name="repo" /> Repositories
               </NavLink>
               <NavLink
                 to="/app/organizations"
                 onClick={(event) => closeNavigation("/app/organizations", event)}
               >
-                Organizations
+                <Icon name="team" /> Organizations
               </NavLink>
             </div>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              className="switch-trigger"
+              onClick={showSwitcher}
+            >
+              <Icon name="search" />
+              Quick switch <kbd aria-hidden="true">⌘ K</kbd>
+            </button>
             <div className="app-navigation-account">
               <div className="app-user-summary">
+                <span className="app-avatar" aria-hidden="true">
+                  {Array.from(auth.user.display_name || auth.user.username)[0]?.toUpperCase()}
+                </span>
                 <span className="app-user-name">{auth.user.display_name}</span>
                 <span className="app-user-username">@{auth.user.username}</span>
                 <span className="app-user-email">{auth.user.email}</span>
               </div>
               <Link className="app-account-link" to="/app/settings/profile">
-                Profile settings
+                <Icon name="user" /> Profile settings
               </Link>
               <ThemeToggle />
               <button
@@ -158,13 +194,17 @@ export function AuthenticatedShell() {
                 aria-busy={isLogoutPending}
                 onClick={() => void handleLogout()}
               >
+                <Icon name="logout" />
                 {isLogoutPending ? "Signing out..." : "Sign out"}
               </button>
             </div>
           </nav>
         </div>
-      </header>
+      </Navbar>
 
+      {switchPath === location.key && (
+        <QuickSwitch key={auth.user.id} userId={auth.user.id} close={() => setSwitchPath(null)} />
+      )}
       <div className="app-content" id="app-main" tabIndex={-1}>
         {logoutError ? (
           <div className="app-operation-error" role="alert">

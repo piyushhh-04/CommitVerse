@@ -8,6 +8,35 @@ Use the [Hub API reference](../../apps/hub-api/README.md) and FastAPI OpenAPI
 schema for the 74 operations across 51 paths. React Router declares web routes
 in apps/hub-web/src/app/AppRoutes.tsx.
 
+## Frontend refresh after 8ebb85f
+
+21 December 2026. The web client uses CSS gradients, themed glass navigation,
+a keyboard quick switcher, section links, an interactive Core example,
+file copy and wrapping, and a collapsible activity list below projects.
+See [the design guide](../../DESIGN.md) for visual and interaction rules.
+There are no changes to the API, Core, database, billing or deployment.
+Quick switch filters the first 50 personal repositories and organizations.
+Use the full lists to page beyond that. File copy needs browser clipboard
+access and provides a manual fallback.
+
+- Lint, format check, typecheck, 109 unit tests and production build passed.
+  The final bundles were 126.45 kB JavaScript and 14.31 kB CSS gzipped.
+  The previous local landscape files are unused. Shared controls, a selectable
+  SVG history with Core commands and split account screens use the same tokens.
+- Chromium passed 38 responsive cases with seven viewport-specific skips.
+  Seven real API cases passed against a disposable PostgreSQL database.
+  With CV_VISUAL enabled, 24 page states were checked at 360, 375, 390, 768,
+  1024, 1440 and 1920 pixels in light and dark. No document overflow remained
+  in either theme. Two screenshot rounds at 375, 768 and 1440 pixels informed
+  tighter mobile dashboard spacing, account typography and a shorter graph
+  caption. The members URL shares the organization detail component. The
+  captures use synthetic fixtures and sample the visible viewport. Browser
+  coverage still excludes WebKit and Firefox.
+- Tests cover graph and walkthrough controls, quick switching and focus
+  restoration, section links, line wrapping, copy with an isolated clipboard,
+  activity expansion and shared repository creation. Pytest passed 537 cases
+  with one filesystem-specific skip. The test cluster was stopped afterward.
+
 ## Feature matrix
 
 | Area and acceptance | Evidence and dependencies | Remaining boundary |
@@ -23,7 +52,7 @@ in apps/hub-web/src/app/AppRoutes.tsx.
 | Local workflow and analysis integrations | Workflow parsing, scheduling, cancellation, local query and provider error tests | No live Docker run or external model verification. Worker needs local images. No hosted CI or AI. |
 | Recovery and tenant safety | PostgreSQL race tests, filesystem failure injection, private search and reader-write denial, guarded ref updates | No distributed transaction or automated repair. Rehearse restore on copies before real use. |
 
-## Verification and review
+## Verification and review before the frontend refresh
 
 - Python 3.14, FastAPI 0.162.2, SQLAlchemy 2.1.8, Psycopg 3.3.8,
   Alembic 1.20.1 and PostgreSQL 17.11. Pytest passed 537 tests including

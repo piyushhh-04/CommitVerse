@@ -148,6 +148,7 @@ export function RepositoryForm({
         <input
           ref={nameInputRef}
           id="repository-name"
+          placeholder="my-project"
           name="name"
           type="text"
           autoComplete="off"
@@ -178,6 +179,7 @@ export function RepositoryForm({
         <textarea
           ref={descriptionInputRef}
           id="repository-description"
+          placeholder="What does this project do?"
           name="description"
           rows={4}
           value={description}
@@ -214,7 +216,7 @@ export function RepositoryForm({
             />
             <span>
               <strong>Private</strong>
-              <small>Only you can manage this repository.</small>
+              <small>Only people with access can browse the files.</small>
             </span>
           </label>
           <label>
@@ -230,7 +232,7 @@ export function RepositoryForm({
               <strong>Public</strong>
               <small>
                 Ready public repositories allow anonymous read-only API access. The Hub web app
-                requires sign-in; private repositories remain protected.
+                requires sign-in to make changes.
               </small>
             </span>
           </label>

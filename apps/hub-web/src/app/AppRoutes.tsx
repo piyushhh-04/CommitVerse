@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Outlet, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { AuthProvider } from "../auth/AuthProvider";
 import { ProtectedRoute } from "../auth/ProtectedRoute";
 import { PlaceholderPage } from "../components/PlaceholderPage";
@@ -57,6 +57,7 @@ const routeTitles: readonly [RegExp, string][] = [
 
 function RouteTitleManager() {
   const { pathname } = useLocation();
+  const navigationType = useNavigationType();
   const previousPath = useRef(pathname);
 
   useEffect(() => {
@@ -65,13 +66,15 @@ function RouteTitleManager() {
 
     if (previousPath.current !== pathname) {
       previousPath.current = pathname;
+      if (navigationType !== "POP" && window.scrollY > 0)
+        window.scrollTo({ top: 0, behavior: "instant" });
       const main = pathname.startsWith("/app") ? null : document.querySelector<HTMLElement>("main");
       if (main) {
         main.tabIndex = -1;
         main.focus({ preventScroll: true });
       }
     }
-  }, [pathname]);
+  }, [pathname, navigationType]);
 
   return null;
 }

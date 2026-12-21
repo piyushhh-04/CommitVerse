@@ -229,7 +229,7 @@ export function RepositoryCollaborationPanel({ repositoryId, userId }: Props) {
           ))}
         </ul>
       ) : (
-        <p className="repository-state">No open issues.</p>
+        <p className="repository-state">{history ? "No issues." : "No open issues."}</p>
       )}
       <Pages
         offset={issueOffset}
@@ -305,7 +305,9 @@ export function RepositoryCollaborationPanel({ repositoryId, userId }: Props) {
           ))}
         </ul>
       ) : (
-        <p className="repository-state">No open pull requests.</p>
+        <p className="repository-state">
+          {history ? "No pull requests." : "No open pull requests."}
+        </p>
       )}
       <Pages
         offset={prOffset}
@@ -315,7 +317,11 @@ export function RepositoryCollaborationPanel({ repositoryId, userId }: Props) {
       <div className="repository-section-heading">
         <h2>Workflow runs</h2>
       </div>
-      {executionsQuery.data?.length ? (
+      {executionsQuery.isPending ? (
+        <p role="status" className="repository-state">
+          Loading workflow runs…
+        </p>
+      ) : executionsQuery.isError ? null : executionsQuery.data?.length ? (
         <ul className="repository-list" aria-label="Workflow executions">
           {executionsQuery.data.map((execution) => (
             <li key={execution.id}>

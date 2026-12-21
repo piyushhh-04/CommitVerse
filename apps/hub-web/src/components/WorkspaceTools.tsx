@@ -63,7 +63,7 @@ export function Teams({
   const rows = Object.entries(teams.data ?? {});
   return (
     <details className="cv-tools" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Teams</summary>
+      <summary id="organization-teams">Teams</summary>
       <p>Group organization members. Team membership grants no repository access.</p>
       {teams.isLoading && <p role="status">Loading teams…</p>}
       {teams.error && <button onClick={() => void teams.refetch()}>Retry loading teams</button>}
@@ -98,8 +98,8 @@ export function Teams({
               {name} · {ids.length}
             </h3>
             {ids.map((id) => (
-              <div key={id}>
-                <code>{id}</code>{" "}
+              <div key={id} className="team-member">
+                <code>{id === userId ? "You" : id}</code>{" "}
                 {manage && (
                   <button
                     type="button"

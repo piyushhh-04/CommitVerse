@@ -1,3 +1,5 @@
+import { RepositoryNav } from "../components/RepositoryNav";
+import { ThemeToggle } from "../theme/ThemeProvider";
 import { RepositoryCollaborationPanel } from "../components/RepositoryCollaborationPanel";
 import { Publishing } from "../components/WorkspaceTools";
 import { Link, useParams } from "react-router-dom";
@@ -9,9 +11,12 @@ export function PublicRepositoryPage() {
 
   return (
     <main className="repository-page repository-detail-page">
-      <Link className="repository-back-link" to="/">
-        <span aria-hidden="true">←</span> CommitVerse
-      </Link>
+      <div className="public-bar">
+        <Link className="brand" to="/">
+          <span className="brand-mark" aria-hidden="true" /> CommitVerse
+        </Link>
+        <ThemeToggle />
+      </div>
       <header className="repository-detail-header">
         <div>
           <h1 id="foundation-title" tabIndex={-1}>
@@ -26,9 +31,8 @@ export function PublicRepositoryPage() {
         </Link>
       </header>
       <p className="repository-visibility-note">
-        This page uses anonymous, read-only API requests and shows content only when the repository
-        is publicly readable. The current API does not expose repository name, description, or owner
-        metadata.
+        This view uses anonymous, read-only API requests. Sign in to edit projects you have access
+        to.
       </p>
       <RepositoryBrowsePanel repositoryId={repositoryId} userId="" anonymous />
     </main>
@@ -57,6 +61,7 @@ export function AuthenticatedRepositoryBrowserPage() {
           </p>
         </div>
       </header>
+      <RepositoryNav />
       <Publishing key={repositoryId} repositoryId={repositoryId} userId={userId} manage={false} />
       <RepositoryBrowsePanel repositoryId={repositoryId} userId={userId} />
       <RepositoryCollaborationPanel

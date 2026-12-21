@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
@@ -64,15 +65,15 @@ export function WorkspaceDashboardPage() {
           <h1 id="foundation-title" tabIndex={-1}>
             Welcome, {auth.user.display_name}
           </h1>
-          <p className="repository-page-intro">
-            Your repositories and shared spaces, ready when you are.
-          </p>
+          <p className="repository-page-intro">Pick up a project or start something new.</p>
         </div>
         <nav className="dashboard-actions" aria-label="Workspace actions">
           <Link className="repository-primary-action" to="/app/repositories/new">
+            <Icon name="plus" />
             New repository
           </Link>
           <Link className="repository-secondary-action" to="/app/organizations/new">
+            <Icon name="plus" />
             New organization
           </Link>
         </nav>
@@ -82,7 +83,10 @@ export function WorkspaceDashboardPage() {
         <section className="dashboard-summary" aria-labelledby="dashboard-repositories-title">
           <div className="dashboard-summary-heading">
             <div>
-              <h2 id="dashboard-repositories-title">Repositories</h2>
+              <h2 id="dashboard-repositories-title">
+                <Icon name="repo" size={22} />
+                Repositories
+              </h2>
             </div>
             {repositories ? (
               <span className="dashboard-summary-count">{repositories.total} total</span>
@@ -145,7 +149,10 @@ export function WorkspaceDashboardPage() {
         <section className="dashboard-summary" aria-labelledby="dashboard-organizations-title">
           <div className="dashboard-summary-heading">
             <div>
-              <h2 id="dashboard-organizations-title">Organizations</h2>
+              <h2 id="dashboard-organizations-title">
+                <Icon name="team" size={22} />
+                Organizations
+              </h2>
             </div>
             {organizations ? (
               <span className="dashboard-summary-count">{organizations.total} total</span>

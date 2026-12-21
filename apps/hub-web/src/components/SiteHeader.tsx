@@ -1,3 +1,5 @@
+import { Navbar } from "./Controls";
+import { Icon } from "./Icon";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMobileNavigation } from "../app/useMobileNavigation";
@@ -6,6 +8,7 @@ import { ThemeToggle } from "../theme/ThemeProvider";
 const navigation = [
   { href: "#product", label: "Product" },
   { href: "#how-it-works", label: "How it works" },
+  { href: "#faq", label: "FAQ" },
 ];
 
 export function SiteHeader() {
@@ -15,12 +18,10 @@ export function SiteHeader() {
   useMobileNavigation(isMenuOpen, menuButtonRef, navigationRef, () => setIsMenuOpen(false));
 
   return (
-    <header className="site-header">
+    <Navbar className="site-header">
       <div className="header-inner section-shell">
         <a className="brand" href="#top" aria-label="CommitVerse home">
-          <span className="brand-mark" aria-hidden="true">
-            C
-          </span>
+          <span className="brand-mark" aria-hidden="true" />
           <span>CommitVerse</span>
         </a>
         <nav
@@ -29,19 +30,29 @@ export function SiteHeader() {
           id="site-navigation"
           aria-label="Primary navigation"
         >
-          {navigation.map((item) => (
+          <div className="nav-sections">
+            {navigation.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  menuButtonRef.current?.focus();
+                }}
+              >
+                {item.label}
+              </a>
+            ))}
             <a
-              key={item.href}
-              href={item.href}
-              onClick={() => {
-                setIsMenuOpen(false);
-                menuButtonRef.current?.focus();
-              }}
+              href="https://github.com/piyushhh-04/CommitVerse"
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setIsMenuOpen(false)}
             >
-              {item.label}
+              GitHub <Icon name="external" size={15} />
             </a>
-          ))}
-          <Link to="/login" onClick={() => setIsMenuOpen(false)}>
+          </div>
+          <Link className="nav-login" to="/login" onClick={() => setIsMenuOpen(false)}>
             Sign in
           </Link>
           <Link className="nav-cta" to="/register" onClick={() => setIsMenuOpen(false)}>
@@ -69,6 +80,6 @@ export function SiteHeader() {
           </button>
         </div>
       </div>
-    </header>
+    </Navbar>
   );
 }

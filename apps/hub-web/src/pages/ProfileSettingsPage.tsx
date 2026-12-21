@@ -98,8 +98,7 @@ export function ProfileSettingsPage() {
             Profile settings
           </h1>
           <p className="repository-page-intro">
-            Keep the identity attached to your work current. Your email remains private and cannot
-            be changed here.
+            Choose the name and bio people see in your workspace. Your email stays private.
           </p>
         </div>
       </header>

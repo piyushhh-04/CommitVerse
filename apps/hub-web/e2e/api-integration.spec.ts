@@ -400,7 +400,7 @@ test("teams, publishing, discussion, review and release use real storage", async
     await page.evaluate(() => document.fonts.ready);
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-      for (const width of [360, 390, 768, 1024, 1440, 1920]) {
+      for (const width of [360, 375, 390, 768, 1024, 1440, 1920]) {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate(
           () =>
@@ -412,10 +412,11 @@ test("teams, publishing, discussion, review and release use real storage", async
           () => document.documentElement.scrollWidth - window.innerWidth,
         );
         if (overflow > 0) errors.push(name + " " + width + " overflow " + overflow);
-        if ([360, 1440].includes(width))
+        if ([375, 768, 1440].includes(width))
           await page.screenshot({
             path: process.env.CV_VISUAL + "/" + name + "-" + colorScheme + "-" + width + ".png",
             animations: "disabled",
+            fullPage: name === "landing",
           });
       }
     }
@@ -424,26 +425,75 @@ test("teams, publishing, discussion, review and release use real storage", async
   const suffix = Date.now().toString();
   await page.goto("/");
   await capture("landing");
+  if (process.env.CV_VISUAL) {
+    await page.goto("/missing-page");
+    await capture("missing");
+    await page.goto("/login");
+    await capture("login");
+  }
   await page.goto("/register");
   await page.getByLabel("Email address").fill("publisher" + suffix + "@example.test");
   await page.getByLabel("Username").fill("pub" + suffix);
+  await page.getByLabel(/Display name/).fill("Alex Rivera");
   await page.getByRole("textbox", { name: "Password" }).fill("publishing fixture password");
   await capture("register");
   await button("Create your account").click();
   await expect(page).toHaveURL(/\/app$/);
   await capture("dashboard");
+  await page.keyboard.press("Control+k");
+  const switcher = page.getByRole("dialog", { name: "Quick switch" });
+  await expect(switcher.getByLabel("Filter destinations")).toBeFocused();
+  await capture("switcher");
+  await switcher.getByLabel("Filter destinations").fill("profile");
+  await page.keyboard.press("ArrowDown");
+  await expect(switcher.getByRole("link", { name: "Profile settings" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/settings\/profile$/);
+  await expect(switcher).not.toBeVisible();
+  await capture("profile");
   await page.goto("/app/organizations/new");
+  await capture("new-organization");
   await page.getByLabel("Organization slug").fill("studio" + suffix);
   await page.getByLabel("Organization name").fill("Studio");
   await button("Create organization").click();
-  await page.getByText("Teams", { exact: true }).click();
+  await capture("organization");
+  await page.locator("summary").filter({ hasText: "Teams" }).click();
   await page.getByLabel("Team name").fill("platform");
   await button("Create team").click();
   await page.getByLabel("Member from current page").selectOption({ label: "You" });
   await button("Add to platform").click();
   await expect(button("Remove from platform")).toBeVisible();
   await capture("team");
+  if (process.env.CV_VISUAL) {
+    await page.goto(page.url() + "/members");
+    await capture("members");
+    await page.getByRole("link", { name: "View organization repositories" }).click();
+    await page.getByRole("link", { name: "New repository" }).click();
+    await capture("org-create");
+    await page.getByLabel("Repository name").fill("alpine");
+    await page.getByRole("radio", { name: /Public/ }).check();
+    await button("Create repository").click();
+    await expect(page.getByRole("heading", { name: "alpine", exact: true })).toBeVisible();
+    await capture("org-detail");
+    const id = new URL(page.url()).pathname.split("/").at(-1);
+    await page.getByRole("link", { name: "Organization repositories", exact: true }).click();
+    await expect(page.getByRole("link", { name: "alpine" })).toBeVisible();
+    await capture("org-list");
+    await page.goto("/browse/" + id);
+    await expect(page.getByText("Empty repository")).toBeVisible();
+    await capture("public");
+    await page.goto("/app/repository-browser/" + id);
+    await expect(page.getByText("Empty repository")).toBeVisible();
+    await capture("browser");
+    await page.goto("/app/organizations");
+    await capture("organizations");
+    await page.goto("/app/invitations/accept");
+    await capture("invite");
+    await page.goto("/app/repositories/invitations/accept");
+    await capture("invite-repo");
+  }
   await page.goto("/app/repositories/new");
+  await capture("create");
   await page.getByLabel("Repository name").fill("publishing-" + suffix);
   await button("Create repository").click();
   await page.locator("summary").filter({ hasText: "Branches, tags" }).click();
@@ -486,8 +536,24 @@ test("teams, publishing, discussion, review and release use real storage", async
   await button("Publish release").click();
   await expect(tools.locator("article")).toContainText("Documentation update");
   await page.reload();
+  await capture("detail");
   await button("README.md").click();
   await expect(page.locator(".repository-file-viewer")).toContainText("Second revision");
+  // Exercise copy without touching the system clipboard.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          document.documentElement.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await button("Copy file").click();
+  await expect(page.locator("html")).toHaveAttribute("data-copied", /# Second revision/);
+  await button("Wrap lines").click();
+  await expect(page.locator(".repository-file-viewer pre")).toHaveCSS("white-space", "pre-wrap");
   await page.locator(".repository-history-commit").first().click();
   await expect(page.locator(".repository-diff-list")).toContainText("Second revision");
   await expect(page).toHaveURL(/file=README.md.*commit=/);
@@ -503,5 +569,15 @@ test("teams, publishing, discussion, review and release use real storage", async
   await button("Archive repository").click();
   await button("Restore repository").click();
   await expect(button("Archive repository")).toBeVisible();
+  if (process.env.CV_VISUAL) {
+    await page.goto("/app/repositories");
+    await expect(page.getByRole("link", { name: /View repository publishing/ })).toBeVisible();
+    await capture("repositories");
+    const more = button("Show more activity");
+    await more.click();
+    await expect(button("Show less")).toHaveAttribute("aria-expanded", "true");
+    await page.goto("/app");
+    await capture("populated");
+  }
   expect(errors).toEqual([]);
 });

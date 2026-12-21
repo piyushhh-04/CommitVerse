@@ -1,3 +1,6 @@
+import { Button, Input } from "./Controls";
+import { TechnicalHeroVisual } from "./TechnicalHeroVisual";
+import { Icon } from "./Icon";
 import { useState, type FormEvent, type ChangeEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
@@ -162,39 +165,30 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
   return (
     <div className="account-page">
       <header className="account-header">
-        <Link className="brand account-brand" to="/" aria-label="CommitVerse home">
-          <span className="brand-mark" aria-hidden="true">
-            C
-          </span>
+        <Link className="brand account-brand" to="/" aria-label="Return to the public overview">
+          <span className="brand-mark" aria-hidden="true" />
           <span>CommitVerse</span>
         </Link>
         <ThemeToggle />
       </header>
       <main className="account-layout">
-        <section className="account-story" aria-labelledby="account-story-title">
-          <h1 id="account-story-title">
-            A considered home
-            <br />
-            for your work.
-          </h1>
+        <aside className="account-story">
           <p>
-            Sign in to continue to your Hub workspace. CommitVerse keeps the local version-control
-            foundation distinct from account and collaboration workflows.
+            From first commit
+            <br />
+            <em>to release.</em>
           </p>
-          <div className="account-story-note">
-            <span className="account-story-mark" aria-hidden="true">
-              01
-            </span>
-            <p>Clear foundations. Thoughtful tools. Room to grow.</p>
-          </div>
-        </section>
-
+          <TechnicalHeroVisual />
+        </aside>
         <section className="account-form-panel" aria-labelledby="account-form-title">
-          <h2 id="account-form-title">{title}</h2>
+          <span className="account-emblem">
+            <Icon name={isRegister ? "branch" : "lock"} size={24} />
+          </span>
+          <h1 id="account-form-title">{title}</h1>
           <p className="account-form-intro">
             {isRegister
-              ? "Create an account to enter your CommitVerse Hub."
-              : "Use your CommitVerse account to continue."}
+              ? "Set up your personal workspace in Hub."
+              : "Welcome back to your workspace."}
           </p>
 
           {isProtectedDestination ? (
@@ -207,13 +201,13 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
               <p>
                 We could not check for an existing session. You can try again or continue below.
               </p>
-              <button
+              <Button
                 className="account-text-button"
                 type="button"
                 onClick={() => void auth.retrySession()}
               >
                 Retry session check
-              </button>
+              </Button>
             </div>
           ) : null}
           {operationError ? <ApiErrorMessage error={operationError} /> : null}
@@ -234,18 +228,22 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
               <label className="account-field-label" htmlFor="account-email">
                 Email address
               </label>
-              <input
-                id="account-email"
-                autoComplete="email"
-                autoCapitalize="none"
-                disabled={isPending}
-                type="email"
-                name="email"
-                required
-                aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? "email-error" : undefined}
-                onChange={clearFieldError}
-              />
+              <div className="input-shell">
+                <Icon name="mail" />
+                <Input
+                  placeholder="you@example.com"
+                  id="account-email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  disabled={isPending}
+                  type="email"
+                  name="email"
+                  required
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                  onChange={clearFieldError}
+                />
+              </div>
               {fieldErrors.email ? (
                 <span className="account-field-error" id="email-error">
                   {fieldErrors.email}
@@ -258,17 +256,21 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
                 <label className="account-field-label" htmlFor="account-username">
                   Username
                 </label>
-                <input
-                  id="account-username"
-                  autoComplete="username"
-                  disabled={isPending}
-                  type="text"
-                  name="username"
-                  required
-                  aria-invalid={Boolean(fieldErrors.username)}
-                  aria-describedby={fieldErrors.username ? "username-error" : undefined}
-                  onChange={clearFieldError}
-                />
+                <div className="input-shell">
+                  <Icon name="at" />
+                  <Input
+                    placeholder="Choose a username"
+                    id="account-username"
+                    autoComplete="username"
+                    disabled={isPending}
+                    type="text"
+                    name="username"
+                    required
+                    aria-invalid={Boolean(fieldErrors.username)}
+                    aria-describedby={fieldErrors.username ? "username-error" : undefined}
+                    onChange={clearFieldError}
+                  />
+                </div>
                 {fieldErrors.username ? (
                   <span className="account-field-error" id="username-error">
                     {fieldErrors.username}
@@ -282,16 +284,20 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
                 <label className="account-field-label" htmlFor="account-display-name">
                   Display name <span className="account-optional">(optional)</span>
                 </label>
-                <input
-                  id="account-display-name"
-                  autoComplete="name"
-                  disabled={isPending}
-                  type="text"
-                  name="display_name"
-                  aria-invalid={Boolean(fieldErrors.display_name)}
-                  aria-describedby={fieldErrors.display_name ? "display-name-error" : undefined}
-                  onChange={clearFieldError}
-                />
+                <div className="input-shell">
+                  <Icon name="user" />
+                  <Input
+                    placeholder="Your name"
+                    id="account-display-name"
+                    autoComplete="name"
+                    disabled={isPending}
+                    type="text"
+                    name="display_name"
+                    aria-invalid={Boolean(fieldErrors.display_name)}
+                    aria-describedby={fieldErrors.display_name ? "display-name-error" : undefined}
+                    onChange={clearFieldError}
+                  />
+                </div>
                 {fieldErrors.display_name ? (
                   <span className="account-field-error" id="display-name-error">
                     {fieldErrors.display_name}
@@ -304,9 +310,11 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
               <label className="account-field-label" htmlFor="account-password">
                 Password
               </label>
-              <span className="account-password-control">
-                <input
+              <span className="input-shell account-password-control">
+                <Icon name="lock" />
+                <Input
                   id="account-password"
+                  placeholder={isRegister ? "Create a password" : "Enter your password"}
                   autoComplete={isRegister ? "new-password" : "current-password"}
                   disabled={isPending}
                   type={showPassword ? "text" : "password"}
@@ -316,7 +324,7 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
                   aria-describedby={fieldErrors.password ? "password-error" : undefined}
                   onChange={clearFieldError}
                 />
-                <button
+                <Button
                   className="account-password-toggle"
                   type="button"
                   aria-label={showPassword ? "Hide password" : "Show password"}
@@ -324,8 +332,8 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
                   disabled={isPending}
                   onClick={() => setShowPassword((visible) => !visible)}
                 >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
+                  <Icon name={showPassword ? "hide" : "eye"} />
+                </Button>
               </span>
               {fieldErrors.password ? (
                 <span className="account-field-error" id="password-error">
@@ -334,9 +342,10 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
               ) : null}
             </div>
 
-            <button className="account-submit" type="submit" disabled={isPending}>
+            <Button className="account-submit" busy={isPending} type="submit">
               {isPending ? operationLabel : title}
-            </button>
+              <Icon name="arrow" />
+            </Button>
           </form>
 
           <p className="account-switch">
@@ -354,15 +363,8 @@ function AuthForm({ mode }: { mode: AuthFormMode }) {
               Checking your existing session...
             </p>
           ) : null}
-          <Link className="account-back-link" to="/">
-            Return to the public overview
-          </Link>
         </section>
       </main>
-      <footer className="account-footer">
-        <span>Local Hub application foundation</span>
-        <span>Sessions are protected by the Hub API</span>
-      </footer>
     </div>
   );
 }

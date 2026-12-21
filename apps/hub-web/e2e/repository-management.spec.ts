@@ -132,6 +132,14 @@ test("repository create, edit, responsive layout, and delete retry work in the b
   );
   await expect(visibilityNote).toContainText(/Browsing in the Hub web app requires sign-in/i);
 
+  await page
+    .getByRole("navigation", { name: "Repository sections" })
+    .getByRole("link", { name: "Settings" })
+    .click();
+  await expect(page).toHaveURL(/#repository-settings-title$/);
+  await expect(
+    page.getByRole("heading", { name: "Repository details", exact: true }),
+  ).toBeInViewport();
   await page.getByLabel("Repository name").fill("renamed-project");
   await page.getByLabel("Description (optional)").fill("");
   await page.getByRole("radio", { name: /Public/ }).check();

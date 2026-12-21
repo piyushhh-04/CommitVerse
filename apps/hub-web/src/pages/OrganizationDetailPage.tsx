@@ -1,3 +1,4 @@
+import { OrganizationNav } from "../components/RepositoryNav";
 import { Teams } from "../components/WorkspaceTools";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -294,6 +295,7 @@ export function OrganizationDetailPage() {
           </Link>
         </p>
       ) : null}
+      <OrganizationNav manage={canManage} />
       <section className="repository-form-section" aria-labelledby="organization-settings-title">
         <div className="repository-section-heading">
           <h2 id="organization-settings-title">Organization details</h2>
@@ -319,11 +321,7 @@ export function OrganizationDetailPage() {
       <section className="repository-form-section" aria-labelledby="organization-members-title">
         <div className="repository-section-heading">
           <h2 id="organization-members-title">Members</h2>
-          <p>
-            Membership changes are explicit; membership does not automatically grant repository
-            access. Member names are not included in the membership API, so account identifiers are
-            shown below.
-          </p>
+          <p>Members are listed by account ID. Grant repository access separately.</p>
         </div>
         {membersQuery.isPending ? (
           <p className="repository-state" role="status">
